@@ -1,0 +1,59 @@
+# ADR-002: Redis Streams como fila entre a api e o worker
+
+- **Status:** proposta, aguardando aprovação
+- **Data:** 2026-12-11
+
+## Contexto
+
+A api só valida e enfileira. O worker grava e publica. Entre os dois precisa haver uma fila que:
+
+- aguente 2.000 posições por segundo e picos de 300.000 posições de uma vez ([capacity.md](../capacity.md));
+- permita vários workers dividindo o trabalho;
+- só considere uma mensagem tratada depois que ela foi gravada, para que reiniciar o worker não perca posições aceitas com 202;
+- tire da frente as mensagens que falham sempre (dead-letter);
+- absorva o Postgres lento ou fora do ar sem a api parar de aceitar.
+
+O Redis já é necessário para a última posição, a deduplicação e o Pub/Sub.
+
+## Opções consideradas
+
+1. **Redis Streams.** Consumer groups, lista de pendentes por consumidor (PEL), confirmação por mensagem (`XACK`) e retomada de mensagens de consumidores mortos (`XAUTOCLAIM`). O Redis 8.2+ tem o `XACKDEL`, que confirma e apaga numa só operação; a versão usada aqui é a 8.12.2, onde ele foi conferido. Não acrescenta infraestrutura. A fila mora na memória e depende da persistência configurada no Redis.
+2. **RabbitMQ.** Feito para filas de trabalho, com confirmação por mensagem, dead-letter nativo e roteamento flexível. Mas é mais um broker para operar e medir, e o roteamento dele não é necessário aqui.
+3. **Kafka.** Log particionado e durável, retenção longa, replay e muitos grupos de consumidores independentes com alta vazão. Mas precisa de broker (KRaft) e de bastante memória numa máquina virtual de 12,6 GB que já roda Postgres, Redis, Prometheus, Grafana e os três papéis. Os pontos fortes dele não são pedidos aqui.
+
+## Decisão
+
+**Redis Streams**, com uma stream `positions` e **dois consumer groups**, que o papel `worker` roda em laços separados:
+
+| Grupo | O que faz | Quando confirma | Depende do Postgres? |
+| --- | --- | --- | --- |
+| `history` | grava o lote no Postgres | depois de gravar | sim |
+| `realtime` | atualiza a última posição e publica no canal da frota ([ADR-011](ADR-011-last-position-and-offline.md)) | depois das operações no Redis | não |
+
+Com um grupo só, o worker teria de escolher uma ordem entre gravar e publicar. Gravando primeiro, o mapa congelaria com o Postgres fora, e a latência de ponta a ponta incluiria o intervalo do lote e o tempo de escrita. Publicando primeiro, o Postgres fora faria as mensagens voltarem até cair na dead-letter. Com dois grupos, o tempo real não depende do banco, e o histórico continua só confirmando depois de gravar.
+
+O funcionamento:
+
+- **Entrada.** A api grava uma entrada por posição aceita, junto com a deduplicação, num script atômico ([ADR-006](ADR-006-ingestion-idempotency.md)).
+- **Leitura.** Cada grupo lê em lote (`XREADGROUP COUNT … BLOCK …`).
+- **Remoção.** Os dois grupos confirmam com `XACKDEL … ACKED`. A entrada só sai da stream quando todos os grupos confirmaram. Conferido no Redis 8.12.2 em dois casos:
+  - os dois grupos já tinham lido a entrada: a confirmação do primeiro a mantém, e a do segundo a apaga;
+  - o `history` ainda não tinha lido, que é o caso do Postgres fora: a confirmação do `realtime` mantém a entrada, o `history` ainda consegue lê-la, e ela só sai quando ele confirma.
+- **Sem perda ao reiniciar.** Se o worker cair antes de confirmar, a mensagem volta ao mesmo grupo. O insert ignora a repetida (`ON CONFLICT DO NOTHING`), e a última posição não anda para trás. A entrega é "pelo menos uma vez", com efeito idempotente.
+- **Retomada.** Ao subir, cada laço relê os seus pendentes. Com `XAUTOCLAIM`, ele pega os pendentes de consumidores parados há mais tempo que um limite configurável.
+- **Banco fora não é mensagem ruim.** Erro de conexão ou de indisponibilidade do Postgres faz o grupo `history` esperar e tentar de novo com espera crescente. Ele não relê os pendentes enquanto o banco não volta, e isso não conta para a dead-letter. Só erro de dado (classes `22` e `23` do SQLSTATE) conta.
+- **Dead-letter.** Uma mensagem entregue mais vezes que um limite (padrão 5) por erro de dado vai para a stream `positions:dead-letter` e é confirmada no grupo. Isso vira métrica.
+- **Sem corte por tamanho.** O `XADD` não usa `MAXLEN`. Cortar por tamanho apagaria mensagens ainda não gravadas e quebraria a meta de perda zero. A stream só diminui pelo `XACKDEL`.
+- **Persistência do Redis.** `appendonly yes` com `appendfsync everysec`, e `maxmemory-policy noeviction`. Com isso o Redis recusa escrita quando fica sem memória, em vez de apagar dados.
+- **Limite de fila.** A api lê o tamanho da stream uma vez por segundo, não por requisição. Acima do limite (padrão 7,2 milhões de entradas, cerca de 1 h de Postgres fora em carga máxima, ≈ 500 MB medidos), ela responde 503 com `Retry-After`. Assim ela nunca aceita o que não conseguiria guardar.
+
+## Consequências
+
+- **O que está garantido.** Reiniciar o worker não perde nada. Se o próprio Redis cair, perde-se até cerca de 1 s de posições aceitas, por causa do `everysec`. Essa diferença fica escrita no README. O `appendfsync always` pode virar um experimento de custo.
+- **Postgres fora.** O mapa continua recebendo posições, e só o grupo `history` acumula pendentes. Como a entrada só sai quando os dois grupos confirmam, o tamanho da stream mede exatamente o atraso do histórico, que é o número usado no limite de fila.
+- **Ordem.** Dentro da stream, a ordem é a de chegada. A ordem que importa, por `recordedAt`, é tratada na última posição ([ADR-011](ADR-011-last-position-and-offline.md)) e na consulta do histórico, não na fila.
+- **Escala.** Uma stream só funciona bem num único nó de Redis. Para Redis Cluster, a stream seria dividida por frota.
+- **Quando eu migraria para Kafka:**
+  - quando a fila precisar guardar dias, para replay ou reprocessamento;
+  - quando houver vários consumidores independentes do mesmo fluxo (analytics, cobrança, alertas);
+  - quando o volume de backlog deixar de caber com folga na memória do Redis.

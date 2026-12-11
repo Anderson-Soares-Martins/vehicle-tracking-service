@@ -1,0 +1,194 @@
+# Estimativa de capacidade
+
+Este documento dimensiona o sistema antes de escrever código. Cada número traz uma das marcas abaixo:
+
+- **medido**: saiu de um comando que está neste documento e pode ser repetido;
+- **estimado**: saiu de uma conta mostrada aqui. A fase indicada confirma ou corrige o número com medição.
+
+## Ambiente
+
+Medido em 2026-12-11.
+
+| Item | Valor |
+| --- | --- |
+| Máquina | Apple M4 Pro, 12 núcleos, 24 GB de RAM |
+| Sistema | macOS 26.5.2 |
+| Docker | OrbStack, com 12 CPUs e 12,6 GB de memória na máquina virtual |
+| Node.js | 26.14.0 |
+| Redis | 8.12.2 (`redis:8-alpine`, arm64) |
+| PostgreSQL | 18.7, com PostGIS 3.7.0 e TimescaleDB 2.32.3 (`timescale/timescaledb-ha:pg18`, arm64) |
+
+O k6 vai rodar na mesma máquina que o sistema medido e disputar CPU com ele. Por isso, cada papel (`api`, `worker`, `gateway`) terá um limite de CPU no `docker-compose.yml`. Sem esse limite, o E03 (uma instância × N instâncias) não teria como ser interpretado.
+
+## Premissas
+
+| Premissa | Valor |
+| --- | --- |
+| Veículos | 10.000 |
+| Intervalo entre posições | 5 s |
+| Posições por requisição, em regime normal | 1 |
+| Frotas | 10, com 1.000 veículos cada |
+| Mapas abertos | 500, cada um assinando 1 frota (50 mapas por frota) |
+| Identificador do veículo | 9 caracteres (`bus-00001`) |
+| Token do dispositivo | 43 caracteres (32 bytes aleatórios em base64url) |
+
+## 1. Vazão
+
+| Item | Conta | Valor |
+| --- | --- | --- |
+| Posições por segundo | 10.000 ÷ 5 | **2.000** |
+| Requisições por segundo, em regime normal | 1 posição por requisição | **2.000** |
+| Posições por dia | 2.000 × 86.400 | **172,8 milhões** |
+| Posições em 30 dias | 172,8 milhões × 30 | **5,18 bilhões** |
+| Pico de "volta do túnel" (cenário `ingest-spike`) | 5.000 veículos × 60 posições | **300.000** posições de uma vez |
+
+## 2. Tamanho das mensagens (medido)
+
+| Mensagem | Bytes |
+| --- | --- |
+| Uma posição em JSON | 100 |
+| Corpo com 1 posição | 140 |
+| Corpo com 60 posições (volta de queda de sinal) | 6.099 |
+| Corpo com 500 posições (o máximo do lote) | 50.539 |
+| Cabeçalhos HTTP da requisição | 173 |
+| Resposta 202 completa, com cabeçalhos | 220 |
+| Mensagem WebSocket `position` | 158, mais 4 de cabeçalho do frame = 162 |
+
+O cabeçalho de um frame do servidor tem 2 bytes quando a mensagem tem até 125 bytes, e 4 bytes entre 126 e 65.535. A `position` tem 158, então leva 4.
+
+O lote máximo ocupa 50.539 bytes. Por isso, o limite padrão do corpo será de 64 KiB (65.536 bytes), configurável. Esse limite deixa folga para coordenadas com mais casas decimais.
+
+Comando usado (Node 26):
+
+```bash
+node -e '
+const p = { lat: -27.5954, lng: -48.548, speedKmh: 42.5, heading: 180, recordedAt: "2026-12-11T11:45:00.000Z" };
+const body = n => JSON.stringify({ vehicleId: "bus-00001", positions: Array(n).fill(p) });
+const b1 = Buffer.byteLength(body(1));
+const head = `POST /v1/positions HTTP/1.1\r\nHost: localhost:3000\r\nAuthorization: Bearer ${"x".repeat(43)}\r\nContent-Type: application/json\r\nContent-Length: ${b1}\r\n\r\n`;
+const resBody = JSON.stringify({ accepted: 1, duplicates: 0, rejected: [] });
+const resHead = `HTTP/1.1 202 Accepted\r\ncontent-type: application/json; charset=utf-8\r\ncontent-length: ${resBody.length}\r\nDate: Fri, 11 Dec 2026 11:45:00 GMT\r\nConnection: keep-alive\r\nKeep-Alive: timeout=72\r\n\r\n`;
+const ws = JSON.stringify({ type: "position", vehicleId: "bus-00001", fleetId: "F01", lat: -27.5954, lng: -48.548, speedKmh: 42.5, heading: 180, recordedAt: "2026-12-11T11:45:00.000Z" });
+console.log({ position: Buffer.byteLength(JSON.stringify(p)), body1: b1, body60: Buffer.byteLength(body(60)), body500: Buffer.byteLength(body(500)), reqHeaders: Buffer.byteLength(head), resTotal: Buffer.byteLength(resHead) + resBody.length, wsFrame: Buffer.byteLength(ws) + 4 });
+'
+```
+
+## 3. Rede na ingestão (estimado; confirmar na Fase 4)
+
+Os valores são no nível do HTTP, sem contar TCP e IP.
+
+| Item | Conta | Valor |
+| --- | --- | --- |
+| Entrada | 2.000 × (173 + 140) bytes | **≈ 0,63 MB/s** |
+| Saída (respostas 202) | 2.000 × 220 bytes | **≈ 0,44 MB/s** |
+| Volume do pico de "volta do túnel" | 5.000 × 6.099 bytes | **≈ 30,5 MB** |
+
+A rede não é o limite na ingestão. O custo está em CPU por requisição e em operações no Redis.
+
+## 4. Redis
+
+Medido por item, estimado no total.
+
+| Estrutura | Por item (medido) | Cenário | Total (estimado) |
+| --- | --- | --- | --- |
+| Fila (Stream) | 69 bytes por entrada | regime normal, com o worker em dia | perto de zero |
+| Fila (Stream) | 69 bytes | pico de 300.000 posições | ≈ 21 MB |
+| Fila (Stream) | 69 bytes | Postgres fora por 10 min (1,2 milhão de posições) | ≈ 83 MB |
+| Fila (Stream) | 69 bytes | Postgres fora por 1 h (7,2 milhões de posições) | ≈ 497 MB |
+| Deduplicação, janela de 10 min | 92 bytes por chave com TTL | 1,2 milhão de chaves | ≈ 110 MB |
+| Deduplicação, janela de 1 h | 92 bytes | 7,2 milhões de chaves | ≈ 662 MB |
+| Deduplicação, janela de 24 h | 92 bytes | 172,8 milhões de chaves | **≈ 15,9 GB** |
+
+Duas consequências:
+
+- **Deduplicação.** Uma janela de 24 h, do tamanho da janela de aceitação, não cabe nos 12,6 GB da máquina virtual do Docker. A janela padrão será de 1 h, e a chave única no Postgres cobre o que passar dela ([ADR-006](adr/ADR-006-ingestion-idempotency.md)).
+- **Fila.** A fila absorve cerca de 1 h de Postgres fora do ar, em carga máxima, com uns 500 MB. Esse será o limite padrão: acima dele a api responde 503, em vez de aceitar o que não conseguiria guardar ([ADR-002](adr/ADR-002-redis-streams-queue.md)).
+
+A última posição de 10.000 veículos é pequena perto disso. Será medida na Fase 2.
+
+Comando usado (Redis 8.12.2 num container descartável; 200.000 itens de cada tipo):
+
+```bash
+docker run -d --rm --name tracking-redis-check redis:8-alpine
+R() { docker exec tracking-redis-check redis-cli "$@" </dev/null; }
+mem() { R INFO memory | awk -F: '/^used_memory:/{print $2}' | tr -d '\r'; }
+base=$(mem)
+docker exec tracking-redis-check sh -c "awk 'BEGIN{for(i=0;i<200000;i++) printf \"SET dedup:bus-%05d:%.0f 1 NX EX 3600\r\n\", i%10000, 1765453500000+int(i/10000)*5000}' | redis-cli --pipe" </dev/null
+keys=$(mem); echo "dedup bytes/key: $(( (keys-base)/200000 ))"
+docker exec tracking-redis-check sh -c "awk 'BEGIN{for(i=0;i<200000;i++) printf \"XADD positions * v bus-%05d f F%02d lat -27.5954 lng -48.5480 s 42.5 h 180 t %.0f r %.0f\r\n\", i%10000, i%10, 1765453500000+int(i/10000)*5000, 1765453500120+int(i/10000)*5000}' | redis-cli --pipe" </dev/null
+stream=$(mem); echo "stream bytes/entry: $(( (stream-keys)/200000 ))"
+docker stop tracking-redis-check
+```
+
+Os timestamps usam `%.0f` porque o `awk` do BusyBox corta no `%d` os números maiores que 2³¹. Com `%d`, as chaves colidem e a memória medida sai errada.
+
+## 5. PostgreSQL (estimado; medir na Fase 2)
+
+Na Fase 2, a confirmação será inserir 1 milhão de linhas e medir `pg_total_relation_size`.
+
+**Linhas:** 2.000 por segundo, ou 172,8 milhões por dia. Com lotes de 500, são 4 inserts por segundo.
+
+**Tamanho de uma linha.** A linha terá `vehicle_id bigint`, `recorded_at timestamptz`, `received_at timestamptz`, `location geography(Point)`, `speed_kmh real` e `heading smallint`.
+
+| Parte | Conta | Bytes |
+| --- | --- | --- |
+| Cabeçalho da tupla | 23, alinhado | 24 |
+| `vehicle_id`, `recorded_at` e `received_at` | 3 × 8 | 24 |
+| `location`, um ponto serializado pelo PostGIS | 8 de cabeçalho + 8 de tipo e contagem + 16 de coordenadas | 32 |
+| `speed_kmh` e `heading` | 4 + 2 | 6 |
+| Subtotal, alinhado a 8 | 86 → 88 | 88 |
+| Ponteiro da linha na página | | 4 |
+| Por linha, contando a página | (8.192 − 24) ÷ 92 = 88 linhas por página; 8.192 ÷ 88 | ≈ 93 |
+| Entrada no índice único `(vehicle_id, recorded_at)` | 8 + 16 + 4 = 28; páginas do índice a cerca de 70% de ocupação | ≈ 40 |
+| **Total por posição** | | **≈ 133** |
+
+| Período | Conta | Valor |
+| --- | --- | --- |
+| Por dia | 172,8 milhões × 133 bytes | **≈ 23 GB** |
+| Por 30 dias | 23 GB × 30 | **≈ 690 GB** |
+
+Duas consequências:
+
+- **Retenção, particionamento e compressão.** Num sistema real, o histórico precisa de partição por dia e de uma política de retenção, e a compressão do TimescaleDB é candidata. O E08 mede quanto ela economiza, em vez de supor.
+- **Índice espacial.** Nenhuma consulta pedida filtra por região, então não haverá índice espacial no histórico. O único índice será o da chave única, que também atende a consulta por veículo e período.
+
+## 6. WebSocket (estimado; depende do que cada mapa assina)
+
+O número de mensagens depende inteiramente de quantas frotas cada mapa assina. As contas abaixo usam a premissa de 1 frota por mapa.
+
+| Item | Conta | Valor |
+| --- | --- | --- |
+| Posições por frota | 1.000 veículos ÷ 5 s | 200 por segundo |
+| Mensagens por mapa | uma frota | 200 por segundo |
+| Mensagens enviadas pelos gateways | 500 mapas × 200 | **100.000 por segundo** |
+| Bytes enviados pelos gateways | 100.000 × 162 bytes | **≈ 16,2 MB/s (130 Mbit/s)** |
+| Se cada mapa recebesse todas as frotas | 500 × 2.000 | 1.000.000 mensagens/s, ≈ 162 MB/s |
+| Publicações no Redis Pub/Sub | uma por posição que avança a última posição | até 2.000 por segundo |
+| Mensagens recebidas do Pub/Sub, pior caso | 2.000 × N gateways | 2.000 × N por segundo |
+
+Polling, para comparação no E01:
+
+| Item | Conta | Valor |
+| --- | --- | --- |
+| Requisições | 500 mapas, uma a cada 5 s | 100 por segundo |
+| Tamanho de cada resposta | 1.000 veículos × ≈ 141 bytes (a mensagem `position` sem o campo `type`) | ≈ 141 KB |
+| Tráfego | 100 × 141 KB | ≈ 14 MB/s, mudando algo ou não |
+| Atraso médio só pelo intervalo | metade de 5 s | 2,5 s |
+
+Três consequências:
+
+- **Filtro por frota.** O envio para todos (1 milhão de mensagens por segundo) é inviável numa máquina. O filtro por frota é obrigatório, e o E04 mede a diferença.
+- **Agrupamento.** Juntar as posições de uma frota num envio a cada intervalo curto reduz o número de mensagens sem mudar muito os bytes. Fica como alternativa a medir, não como padrão.
+- **Cliente lento.** Mantém só a posição mais recente de cada veículo para aquele cliente, e os descartes são contados em métrica ([ADR-004](adr/ADR-004-websocket-redis-pubsub.md)).
+
+## 7. CPU e event loop (estimado; medir na Fase 4)
+
+- **Orçamento por requisição.** Uma instância da api com 2.000 requisições por segundo tem 0,5 ms de CPU por requisição, se usar 100% de um núcleo. Nesse tempo cabem o parse do JSON, a validação, a consulta do token e uma ida ao Redis em pipeline. Se não couber, a api escala horizontalmente (E03).
+- **Event loop.** A meta é p99 abaixo de 100 ms sob carga. Lotes de 500 posições são o caso de risco, porque validam e serializam 500 itens numa só passagem pelo event loop.
+
+## O que muda estas contas
+
+- Lotes maiores reduzem as requisições, mas não as posições.
+- Mais frotas por mapa multiplicam as mensagens WebSocket.
+- Identificadores maiores aumentam as mensagens e o Redis.
+- Uma janela de deduplicação maior aumenta o Redis linearmente: 92 bytes × 2.000 por segundo × duração da janela.
