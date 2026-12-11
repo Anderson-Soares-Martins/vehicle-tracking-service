@@ -1,6 +1,6 @@
 # ADR-002: Redis Streams como fila entre a api e o worker
 
-- **Status:** proposta, aguardando aprovação
+- **Status:** aceita; revisada na Fase 2 (2026-12-11)
 - **Data:** 2026-12-11
 
 ## Contexto
@@ -17,7 +17,7 @@ O Redis já é necessário para a última posição, a deduplicação e o Pub/Su
 
 ## Opções consideradas
 
-1. **Redis Streams.** Consumer groups, lista de pendentes por consumidor (PEL), confirmação por mensagem (`XACK`) e retomada de mensagens de consumidores mortos (`XAUTOCLAIM`). O Redis 8.2+ tem o `XACKDEL`, que confirma e apaga numa só operação; a versão usada aqui é a 8.12.2, onde ele foi conferido. Não acrescenta infraestrutura. A fila mora na memória e depende da persistência configurada no Redis.
+1. **Redis Streams.** Consumer groups, lista de pendentes por consumidor (PEL), confirmação por mensagem (`XACK`) e retomada de mensagens de consumidores mortos (`XPENDING` e `XCLAIM`). O Redis 8.2+ tem o `XACKDEL`, que confirma e apaga numa só operação; a versão usada aqui é a 8.12.2, onde ele foi conferido. Não acrescenta infraestrutura. A fila mora na memória e depende da persistência configurada no Redis.
 2. **RabbitMQ.** Feito para filas de trabalho, com confirmação por mensagem, dead-letter nativo e roteamento flexível. Mas é mais um broker para operar e medir, e o roteamento dele não é necessário aqui.
 3. **Kafka.** Log particionado e durável, retenção longa, replay e muitos grupos de consumidores independentes com alta vazão. Mas precisa de broker (KRaft) e de bastante memória numa máquina virtual de 12,6 GB que já roda Postgres, Redis, Prometheus, Grafana e os três papéis. Os pontos fortes dele não são pedidos aqui.
 
@@ -40,9 +40,9 @@ O funcionamento:
   - os dois grupos já tinham lido a entrada: a confirmação do primeiro a mantém, e a do segundo a apaga;
   - o `history` ainda não tinha lido, que é o caso do Postgres fora: a confirmação do `realtime` mantém a entrada, o `history` ainda consegue lê-la, e ela só sai quando ele confirma.
 - **Sem perda ao reiniciar.** Se o worker cair antes de confirmar, a mensagem volta ao mesmo grupo. O insert ignora a repetida (`ON CONFLICT DO NOTHING`), e a última posição não anda para trás. A entrega é "pelo menos uma vez", com efeito idempotente.
-- **Retomada.** Ao subir, cada laço relê os seus pendentes. Com `XAUTOCLAIM`, ele pega os pendentes de consumidores parados há mais tempo que um limite configurável.
-- **Banco fora não é mensagem ruim.** Erro de conexão ou de indisponibilidade do Postgres faz o grupo `history` esperar e tentar de novo com espera crescente. Ele não relê os pendentes enquanto o banco não volta, e isso não conta para a dead-letter. Só erro de dado (classes `22` e `23` do SQLSTATE) conta.
-- **Dead-letter.** Uma mensagem entregue mais vezes que um limite (padrão 5) por erro de dado vai para a stream `positions:dead-letter` e é confirmada no grupo. Isso vira métrica.
+- **Retomada.** Ao subir, e depois a cada `PENDING_CLAIM_IDLE_MS`, cada laço lista com `XPENDING … IDLE` as entradas pendentes paradas há mais que esse limite, de qualquer consumidor, e as toma para si com `XCLAIM`. Isso cobre o worker que morreu e também o próprio processo antes de reiniciar. O `XAUTOCLAIM` faria o mesmo num comando só, mas não devolve o número de entregas, que a dead-letter precisa (`src/worker/stream-reader.ts`).
+- **Banco fora não é mensagem ruim.** Erro de conexão ou de indisponibilidade do Postgres faz o grupo `history` esperar e tentar de novo com espera crescente. Ele tenta de novo o mesmo lote, sem reler da stream, então isso não conta como entrega. Só contam o erro de dado (classes `22` e `23` do SQLSTATE) e a entrada que não decodifica.
+- **Dead-letter.** Quando uma entrada falha por erro de dado na entrega de número `DEAD_LETTER_MAX_DELIVERIES` (padrão 5), o grupo `history` a copia para a stream `positions:dead-letter` e a confirma. A cópia leva `entry-id`, `group`, `deliveries`, `failed-at` e os campos originais. Antes do limite, ela fica pendente e volta pela retomada. O grupo `realtime` só pula a entrada que não decodifica e a confirma: quem guarda a evidência é o `history`. Hoje a dead-letter aparece no log de erro e no `XLEN positions:dead-letter`. A métrica entra na Fase 3.
 - **Sem corte por tamanho.** O `XADD` não usa `MAXLEN`. Cortar por tamanho apagaria mensagens ainda não gravadas e quebraria a meta de perda zero. A stream só diminui pelo `XACKDEL`.
 - **Persistência do Redis.** `appendonly yes` com `appendfsync everysec`, e `maxmemory-policy noeviction`. Com isso o Redis recusa escrita quando fica sem memória, em vez de apagar dados.
 - **Limite de fila.** A api lê o tamanho da stream uma vez por segundo, não por requisição. Acima do limite (padrão 7,2 milhões de entradas, cerca de 1 h de Postgres fora em carga máxima, ≈ 500 MB medidos), ela responde 503 com `Retry-After`. Assim ela nunca aceita o que não conseguiria guardar.

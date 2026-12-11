@@ -1,0 +1,65 @@
+# ADR-015: Ambiente local com `docker compose up`, sem segredo no repositório
+
+- **Status:** aceita
+- **Data:** 2026-12-11 (Fase 2)
+
+## Contexto
+
+A especificação pede que tudo suba com `docker compose up`: Postgres com PostGIS, Redis, api, worker, gateway, Prometheus e Grafana. Ela também pede que não haja segredo no repositório.
+
+Para a ingestão e o mapa funcionarem logo depois do `up`, o ambiente precisa de três coisas:
+
+- um cadastro de frotas e veículos, com os hashes dos tokens ([ADR-010](ADR-010-simplified-auth.md));
+- os tokens em claro, para mandar posições;
+- o segredo do JWT do atendente, conhecido pela api, pelo gateway e pelo script que emite o token.
+
+Na máquina de desenvolvimento já rodam outros projetos com compose, um deles na porta 8080, e outros Postgres na 5432.
+
+## Opções para as credenciais locais
+
+| Opção | Prós | Contras |
+| --- | --- | --- |
+| Segredo fixo de desenvolvimento no `docker-compose.yml`, sobrescrito por `.env` | simples | um segredo conhecido no repositório, abrindo portas publicadas; tokens fixos também |
+| Exigir um `.env` antes do `up` | nada no repositório | o `up` falha num clone limpo, até a pessoa criar o arquivo |
+| **Gerar na primeira subida** | nada no repositório, e o `up` funciona num clone limpo | um container a mais no compose e suporte a `*_FILE` na configuração |
+
+## Decisão
+
+**Gerar as credenciais na primeira subida.**
+
+- O serviço `local-credentials` roda uma vez, com a mesma imagem da aplicação, o script `scripts/local-credentials.mjs`. Ele grava em `.local/`, que fica fora do repositório:
+  - `registry.json`, com as frotas, os veículos e o SHA-256 de cada token;
+  - `device-tokens.json`, com os tokens em claro, para o simulador e para testes manuais;
+  - `attendant-jwt-secret`, com 32 bytes aleatórios.
+
+  Se os arquivos já existem, ele os mantém. Assim, os tokens não mudam entre um `up` e outro.
+- A api e o gateway só sobem depois que esse serviço termina com sucesso. Eles leem o segredo por `ATTENDANT_JWT_SECRET_FILE`, a convenção de Docker secrets. Se `ATTENDANT_JWT_SECRET` vier preenchida, ela vale.
+- O cadastro espelha o seed do sistema de escala (`../trip-scheduling-api/migrations/0002_seed.sql`):
+
+  | Frota | Nome | Veículos |
+  | --- | --- | --- |
+  | `GAR01` | Garagem Cuiabá | `40512`, `40513`, `40514` |
+  | `GAR02` | Garagem Brasília | `50101`, `50102` |
+
+- O token do atendente sai de `npm run token:attendant -- --fleets GAR01,GAR02`, que lê o segredo de `.local/`. A validade padrão é de 8 h (`--expires-in`).
+
+## Outras escolhas do compose
+
+| Escolha | Por quê |
+| --- | --- |
+| Portas publicadas só em `127.0.0.1`: api 3100, gateway 3200, worker 3300, Grafana 3400 e Prometheus 9090 | Evitam a 3000, a 8080 e a 5432, já usadas na máquina, e não ficam expostas na rede local. Cada uma pode mudar por variável (`API_PORT`, `GATEWAY_PORT`, `WORKER_PORT`, `GRAFANA_PORT`, `PROMETHEUS_PORT`). |
+| Postgres e Redis sem porta publicada | Só os serviços do compose falam com eles. |
+| Senha do Postgres com padrão local (`tracking-local`), sobrescrita por `POSTGRES_PASSWORD` | O banco não é publicado no host, então a senha só vale dentro da rede do compose. Gerá-la exigiria montar a `DATABASE_URL` em tempo de execução. |
+| Grafana com acesso anônimo de administrador | É um painel local, publicado só em `127.0.0.1`. Sem login, o dashboard abre direto durante o teste de carga. |
+| Redis com `appendonly yes`, `appendfsync everysec` e `noeviction` | A fila e a deduplicação não podem sumir num restart, nem ser despejadas por falta de memória ([ADR-002](ADR-002-redis-streams-queue.md)). Com `noeviction`, o Redis cheio recusa a escrita, e a api responde 503. |
+| Uma imagem para os três papéis | O mesmo `dist/`, com o papel escolhido por `ROLE` ([ADR-005](ADR-005-single-codebase-roles.md)). |
+| Prometheus coletando a cada 5 s | Sem configuração, o Prometheus v3.9.1 coleta a cada 1 min (conferido no `/api/v1/status/config` de uma instância com configuração vazia), e um teste de carga de poucos minutos teria poucos pontos. São três alvos. O custo de coletar a cada 5 s não foi medido. |
+| `stop_grace_period` de 15 s | Acima do timeout de consulta do Postgres (10 s, [ADR-014](ADR-014-libraries-and-runtime-constants.md)), para um lote em andamento terminar antes do `SIGKILL`. |
+| Imagens com versão fixa | `node:26.14.0-bookworm-slim`, `redis:8.12.2-alpine`, `prom/prometheus:v3.9.1` e `grafana/grafana:12.3.1`. O Postgres usa `timescale/timescaledb-ha:pg18`, a mesma tag da suíte ([ADR-003](ADR-003-postgres-postgis-history.md)). |
+
+## Consequências
+
+- Num clone limpo, `docker compose up` sobe tudo. Conferido do zero: os sete serviços ficaram saudáveis, e um POST com o token do `40512` chegou ao WebSocket, à última posição e ao histórico.
+- Apagar `.local/` gera tokens e segredo novos no próximo `up`, e os JWTs emitidos antes deixam de valer. A api grava o cadastro novo no Redis ao subir, mas não apaga as chaves dos tokens antigos, que continuam aceitos até o Redis ser limpo (`docker compose down -v`). Isso segue a simplificação do [ADR-010](ADR-010-simplified-auth.md): revogar é apagar a chave.
+- No Linux, os arquivos de `.local/` são criados pelo root do container. Eles ficam legíveis, mas apagá-los pode exigir `sudo`.
+- A senha padrão do Postgres e o Grafana sem login estão listados nas simplificações declaradas do README.

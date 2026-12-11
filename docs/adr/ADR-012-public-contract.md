@@ -1,6 +1,6 @@
 # ADR-012: O contrato público, no que a especificação deixava em aberto
 
-- **Status:** proposta, aguardando aprovação
+- **Status:** aceita; revisada na Fase 2 (2026-12-11)
 - **Data:** 2026-12-11
 
 ## Contexto
@@ -18,6 +18,8 @@ A Fase 1 escreve o contrato ([openapi.yaml](../openapi.yaml) e [websocket-protoc
 | **`{ "error": { "code", "message" } }`** | um `code` estável em inglês para o cliente, e uma `message` em português para pessoas | é um formato próprio |
 
 **Escolha: o envelope próprio.** Os códigos estão listados no `openapi.yaml`. A RFC 9457 fica como evolução, se o serviço passar a ser consumido por terceiros.
+
+Na Fase 2 entraram dois códigos, para que nenhuma resposta saia do envelope: `not_found`, para rota inexistente, e `internal_error`, para falha inesperada (500). O 500 nunca traz a mensagem original do erro, que vai só para o log.
 
 ### 2. Quem pode consultar (RF03)
 
@@ -81,6 +83,7 @@ Os testes fixam os nomes das variáveis de ambiente, porque encurtam os tempos (
 | `LOG_LEVEL` | todos | `info` | nível do pino |
 | `REGISTRY_FILE` | api | | arquivo do cadastro ([ADR-010](ADR-010-simplified-auth.md)) |
 | `ATTENDANT_JWT_SECRET` | api, gateway | | segredo do JWT do atendente |
+| `ATTENDANT_JWT_SECRET_FILE` | api, gateway | | arquivo com o segredo, usado se `ATTENDANT_JWT_SECRET` estiver vazio (Fase 2, [ADR-015](ADR-015-local-environment.md)) |
 | `INGEST_MAX_BODY_BYTES` | api | `65536` | limite do corpo, acima dá 413 |
 | `INGEST_MAX_FUTURE_SKEW_MS` | api | `30000` | tolerância de relógio adiantado |
 | `INGEST_MAX_AGE_MS` | api | `86400000` | posição mais antiga aceita |

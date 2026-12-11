@@ -104,7 +104,7 @@ Duas consequências:
 - **Deduplicação.** Uma janela de 24 h, do tamanho da janela de aceitação, não cabe nos 12,6 GB da máquina virtual do Docker. A janela padrão será de 1 h, e a chave única no Postgres cobre o que passar dela ([ADR-006](adr/ADR-006-ingestion-idempotency.md)).
 - **Fila.** A fila absorve cerca de 1 h de Postgres fora do ar, em carga máxima, com uns 500 MB. Esse será o limite padrão: acima dele a api responde 503, em vez de aceitar o que não conseguiria guardar ([ADR-002](adr/ADR-002-redis-streams-queue.md)).
 
-A última posição de 10.000 veículos é pequena perto disso. Será medida na Fase 2.
+A última posição de 10.000 veículos é pequena perto disso: cerca de 2,3 MB, medido na Fase 2 (seção 4.1).
 
 Comando usado (Redis 8.12.2 num container descartável; 200.000 itens de cada tipo):
 
@@ -122,35 +122,94 @@ docker stop tracking-redis-check
 
 Os timestamps usam `%.0f` porque o `awk` do BusyBox corta no `%d` os números maiores que 2³¹. Com `%d`, as chaves colidem e a memória medida sai errada.
 
-## 5. PostgreSQL (estimado; medir na Fase 2)
+### 4.1 Última posição (medido na Fase 2)
 
-Na Fase 2, a confirmação será inserir 1 milhão de linhas e medir `pg_total_relation_size`.
+O worker guarda a última posição de cada veículo num hash por frota (`last-positions:{fleetId}`), em JSON, e o instante em que cada veículo foi visto num sorted set (`last-seen`).
+
+| Item | Por veículo | 10.000 veículos |
+| --- | --- | --- |
+| Hash da última posição (JSON de 131 bytes) | ≈ 209 bytes | 2.088.067 bytes (`MEMORY USAGE`) |
+| `last-seen` (codificação `btree`, vista com `OBJECT ENCODING` no Redis 8.12.2) | ≈ 21 bytes | 210.203 bytes (`MEMORY USAGE`) |
+| **Total** | **≈ 230 bytes** | **≈ 2,3 MB** |
+
+Premissas, não dados reais: 50 frotas de 200 veículos, ids de 5 caracteres, e o JSON no formato que o worker grava. O tamanho da frota pouco muda a conta: como o JSON passa dos 64 bytes de `hash-max-listpack-value`, o hash nunca usa a codificação compacta (`listpack`). Conferido com `OBJECT ENCODING` num hash de um veículo só: `hashtable`.
+
+Comando (Redis do `docker compose`; as chaves `capacity-probe:*` são apagadas no fim):
+
+```bash
+docker compose exec -T redis redis-cli EVAL "
+local total = 0
+for f = 1, 50 do
+  local key = 'capacity-probe:last-positions:F' .. f
+  for v = 1, 200 do
+    local id = tostring(40000 + (f - 1) * 200 + v)
+    redis.call('HSET', key, id, string.format('{\"lat\":%.6f,\"lng\":%.6f,\"speedKmh\":%.1f,\"heading\":%d,\"recordedAt\":\"2026-12-11T14:58:%02d.%03dZ\",\"recordedAtMs\":%.0f}', -15.6014 - v / 10000, -56.0979 - f / 10000, (v % 110) + 0.5, v % 360, v % 60, v % 1000, 1797000000000 + v))
+    redis.call('ZADD', 'capacity-probe:last-seen', 1797000000000 + v * 7 + f, id)
+  end
+  total = total + redis.call('MEMORY', 'USAGE', key, 'SAMPLES', 0)
+end
+local zset = redis.call('MEMORY', 'USAGE', 'capacity-probe:last-seen', 'SAMPLES', 0)
+for f = 1, 50 do redis.call('DEL', 'capacity-probe:last-positions:F' .. f) end
+redis.call('DEL', 'capacity-probe:last-seen')
+return { total, zset }
+" 0
+```
+
+## 5. PostgreSQL (medido na Fase 2)
 
 **Linhas:** 2.000 por segundo, ou 172,8 milhões por dia. Com lotes de 500, são 4 inserts por segundo.
 
-**Tamanho de uma linha.** A linha terá `vehicle_id bigint`, `recorded_at timestamptz`, `received_at timestamptz`, `location geography(Point)`, `speed_kmh real` e `heading smallint`.
+**A tabela**, como ficou na Fase 2 ([ADR-003](adr/ADR-003-postgres-postgis-history.md)): `vehicle_id text`, `recorded_at timestamptz`, `received_at timestamptz`, `location geography(Point, 4326)`, `speed_kmh double precision` e `heading double precision`, com chave primária `(vehicle_id, recorded_at)`.
 
-| Parte | Conta | Bytes |
-| --- | --- | --- |
-| Cabeçalho da tupla | 23, alinhado | 24 |
-| `vehicle_id`, `recorded_at` e `received_at` | 3 × 8 | 24 |
-| `location`, um ponto serializado pelo PostGIS | 8 de cabeçalho + 8 de tipo e contagem + 16 de coordenadas | 32 |
-| `speed_kmh` e `heading` | 4 + 2 | 6 |
-| Subtotal, alinhado a 8 | 86 → 88 | 88 |
-| Ponteiro da linha na página | | 4 |
-| Por linha, contando a página | (8.192 − 24) ÷ 92 = 88 linhas por página; 8.192 ÷ 88 | ≈ 93 |
-| Entrada no índice único `(vehicle_id, recorded_at)` | 8 + 16 + 4 = 28; páginas do índice a cerca de 70% de ocupação | ≈ 40 |
-| **Total por posição** | | **≈ 133** |
+**Medido:** 1 milhão de linhas, numa cópia descartável da tabela (`LIKE vehicle_positions INCLUDING ALL`).
+
+| Parte | Por posição |
+| --- | --- |
+| Tabela (`pg_relation_size`) | 101,1 bytes |
+| Índice da chave primária (`pg_indexes_size`) | 40,3 bytes |
+| **Total (`pg_total_relation_size`)** | **141,5 bytes** |
+| Tupla sozinha (`pg_column_size` da linha) | 96 bytes |
+| Ponto em `geography` (`pg_column_size(location)`) | 29 bytes |
 
 | Período | Conta | Valor |
 | --- | --- | --- |
-| Por dia | 172,8 milhões × 133 bytes | **≈ 23 GB** |
-| Por 30 dias | 23 GB × 30 | **≈ 690 GB** |
+| Por dia | 172,8 milhões × 141,5 bytes | **≈ 24,5 GB** |
+| Por 30 dias | 24,5 GB × 30 | **≈ 734 GB** |
+
+A estimativa da Fase 0 era de 133 bytes, ou 23 GB por dia, para um esboço com `bigint`, `real` e `smallint`. A diferença ficou em 6%.
+
+Premissas da medição, não dados reais:
+
+- 10.000 veículos com ids de 5 caracteres (`40001` a `50000`), 100 posições cada, a 5 s uma da outra;
+- inserção na ordem do tempo, intercalando os veículos, como a ingestão faz. Assim o índice sofre as mesmas divisões de página que sofreria em produção;
+- coordenadas aleatórias perto de Cuiabá, velocidade com uma casa decimal e rumo inteiro.
+
+Comando (Postgres do `docker compose`, já com a migração aplicada):
+
+```bash
+docker compose exec -T postgres psql -U tracking -d tracking <<'SQL'
+CREATE TABLE capacity_probe (LIKE vehicle_positions INCLUDING ALL);
+INSERT INTO capacity_probe (vehicle_id, recorded_at, received_at, location, speed_kmh, heading)
+SELECT
+  (40000 + v)::text,
+  timestamptz '2026-12-11 12:00:00+00' + make_interval(secs => t * 5 + (v % 1000) / 1000.0),
+  timestamptz '2026-12-11 12:00:00.3+00' + make_interval(secs => t * 5 + (v % 1000) / 1000.0),
+  ST_SetSRID(ST_MakePoint(-56.0979 + random() * 0.2, -15.6014 + random() * 0.2), 4326)::geography,
+  round((random() * 110)::numeric, 1)::double precision,
+  floor(random() * 360)::double precision
+FROM generate_series(0, 99) AS t, generate_series(1, 10000) AS v
+ORDER BY t, v;
+SELECT pg_relation_size('capacity_probe') AS heap, pg_indexes_size('capacity_probe') AS index,
+       pg_total_relation_size('capacity_probe') AS total FROM capacity_probe LIMIT 1;
+SELECT avg(pg_column_size(location)) AS location, avg(pg_column_size(capacity_probe.*)) AS tuple FROM capacity_probe;
+DROP TABLE capacity_probe;
+SQL
+```
 
 Duas consequências:
 
 - **Retenção, particionamento e compressão.** Num sistema real, o histórico precisa de partição por dia e de uma política de retenção, e a compressão do TimescaleDB é candidata. O E08 mede quanto ela economiza, em vez de supor.
-- **Índice espacial.** Nenhuma consulta pedida filtra por região, então não haverá índice espacial no histórico. O único índice será o da chave única, que também atende a consulta por veículo e período.
+- **Índice espacial.** Nenhuma consulta pedida filtra por região, então não haverá índice espacial no histórico. O único índice é o da chave primária, que também atende a consulta por veículo e período.
 
 ## 6. WebSocket (estimado; depende do que cada mapa assina)
 

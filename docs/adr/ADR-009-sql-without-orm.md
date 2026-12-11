@@ -1,6 +1,6 @@
 # ADR-009: Acesso ao banco com `pg` e SQL, sem ORM
 
-- **Status:** proposta, aguardando aprovação
+- **Status:** aceita; revisada na Fase 2 (2026-12-11)
 - **Data:** 2026-12-11
 
 ## Contexto
@@ -27,8 +27,8 @@ Nos meus outros projetos com Nest, eu uso TypeORM.
 **Opção 4.**
 
 - **Acesso.** Repositórios com SQL explícito e mapeamento tipado de linha para objeto do domínio, seguindo o padrão de contrato e adaptador do boilerplate.
-- **Migrações.** Arquivos `.sql` versionados. A ferramenta que os aplica (`node-pg-migrate` ou um executor pequeno) é escolhida na Fase 2, depois de conferir se funciona em ESM com Node 26.
-- **Insert em lote.** Um `INSERT … SELECT FROM unnest($1::bigint[], $2::timestamptz[], …) ON CONFLICT DO NOTHING`. Assim o comando tem um número fixo de parâmetros, por maior que seja o lote, e o Postgres pode reaproveitar o plano.
+- **Migrações.** Arquivos `.sql` versionados, aplicados por um executor próprio. A escolha foi feita na Fase 2 e está na seção "Revisão na Fase 2".
+- **Insert em lote.** Um `INSERT … SELECT FROM unnest($1::text[], $2::timestamptz[], …) ON CONFLICT DO NOTHING`. Assim o comando tem um número fixo de parâmetros, por maior que seja o lote, e o Postgres pode reaproveitar o plano.
 
 As regras de schema que valem nos meus projetos continuam aqui:
 
@@ -41,3 +41,22 @@ As regras de schema que valem nos meus projetos continuam aqui:
 - Não há mapeamento automático de entidades. Cada repositório converte as linhas, e os testes de caixa-preta pegam erros de mapeamento.
 - O flamegraph do worker mostra o driver e o SQL, sem camada intermediária. Isso facilita ler o E02.
 - Se o projeto crescer em número de consultas, o Kysely pode entrar sobre o mesmo `pg` sem trocar o driver.
+
+## Revisão na Fase 2
+
+**Quem aplica as migrações.** Há uma tabela só, e o serviço precisa subir com `docker compose up`, sem passo manual. As opções:
+
+| Opção | Prós | Contras |
+| --- | --- | --- |
+| `node-pg-migrate` | ferramenta conhecida, com migração de volta | mais uma dependência e mais um passo (CLI) antes de subir, ou código para chamá-la por API |
+| Container dedicado (Flyway, dbmate) | separa a migração do serviço | mais uma imagem no compose, e a suíte de caixa-preta teria que rodá-lo também |
+| **Executor próprio, dentro do serviço** | umas 90 linhas; nenhuma dependência; a suíte não roda nada antes | só anda para frente, e não confere se um arquivo já aplicado mudou |
+
+**Escolha: o executor próprio** (`src/infra/database/schema-migrator.ts`).
+
+- Ele lê os `.sql` de `src/infra/database/migrations/` em ordem de nome. O `nest-cli.json` os copia para o `dist/`.
+- Ele roda numa transação, sob `pg_advisory_xact_lock`, e registra cada versão em `schema_migrations`.
+- A api e o worker rodam o executor ao subir, em segundo plano e com novas tentativas. Assim os dois sobem em qualquer ordem, e o Postgres fora não impede a api de subir ([ADR-005](ADR-005-single-codebase-roles.md)). O worker só começa a gravar o histórico depois que o schema está pronto.
+- O lock serializa os dois. No `docker compose up` medido, o worker aplicou a `001` e a api, logo depois, viu que não havia nada a aplicar.
+
+O custo aceito: não há migração de volta, e editar um arquivo já aplicado passa despercebido. Uma correção vira um arquivo novo.

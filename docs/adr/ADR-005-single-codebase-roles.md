@@ -1,6 +1,6 @@
 # ADR-005: Um único código, com o papel escolhido por `ROLE`
 
-- **Status:** proposta, aguardando aprovação
+- **Status:** aceita
 - **Data:** 2026-12-11
 
 ## Contexto

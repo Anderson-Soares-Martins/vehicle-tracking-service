@@ -1,6 +1,6 @@
 # ADR-006: Deduplicação na entrada, com janela no Redis, mais chave única no banco
 
-- **Status:** proposta, aguardando aprovação
+- **Status:** aceita
 - **Data:** 2026-12-11
 
 ## Contexto

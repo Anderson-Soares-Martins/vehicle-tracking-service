@@ -448,7 +448,7 @@ components:
               $ref: '#/components/schemas/Identifier'
             online:
               type: boolean
-              description: '`false` depois de `OFFLINE_AFTER_MS` (padrão 30 s) sem lote do veículo, até ele enviar de novo.'
+              description: '`false` depois de `OFFLINE_AFTER_MS` (padrão 30 s) sem lote do veículo. Volta a `true` na primeira varredura depois que ele envia de novo, até `OFFLINE_SCAN_INTERVAL_MS` (padrão 5 s) depois; nesse intervalo, `lastSeenAt` já mostra a volta ([ADR-011](adr/ADR-011-last-position-and-offline.md)).'
             lastSeenAt:
               type: string
               format: date-time
@@ -525,10 +525,12 @@ components:
                 - vehicle_not_found
                 - position_not_found
                 - fleet_not_found
+                - not_found
                 - payload_too_large
                 - unsupported_media_type
                 - service_unavailable
                 - queue_full
+                - internal_error
             message:
               type: string
               description: Em português, para pessoas. Nunca traz stack trace nem detalhes internos.

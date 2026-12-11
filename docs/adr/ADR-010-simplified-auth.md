@@ -1,6 +1,6 @@
 # ADR-010: Autenticação simplificada de dispositivos e atendentes
 
-- **Status:** proposta, aguardando aprovação
+- **Status:** aceita; revisada na Fase 2 (2026-12-11)
 - **Data:** 2026-12-11
 
 ## Contexto
@@ -30,21 +30,21 @@ Esta autenticação é uma **simplificação para estudo**, não um desenho de p
   | **Arquivo JSON (`REGISTRY_FILE`) lido pela api ao subir** | declarativo; pode ir para o repositório, porque só tem hashes; cada teste gera o seu | mudar o cadastro exige reiniciar a api |
   | Rota de administração | muda sem reiniciar | precisa de mais uma autenticação, e é superfície exposta |
 
-  **Escolha: o arquivo.** A api lê o arquivo ao subir e grava o espelho no Redis antes de abrir a porta. Sem Redis, ela não sobe. Uma cópia vai para o Postgres, para consultas e relatórios, mas sem bloquear a subida: com o banco fora, a cópia é tentada de novo depois. O formato:
+  **Escolha: o arquivo.** A api lê o arquivo ao subir e grava o espelho no Redis antes de abrir a porta. Sem Redis, ela não sobe. Não há cópia no Postgres: nenhuma consulta pede, e o histórico não tem FK para o cadastro ([ADR-003](ADR-003-postgres-postgis-history.md)). O formato:
 
   ```json
   {
-    "fleets": [{ "fleetId": "GAR01", "name": "Garagem Centro" }],
+    "fleets": [{ "fleetId": "GAR01", "name": "Garagem Cuiabá" }],
     "vehicles": [{ "vehicleId": "40512", "fleetId": "GAR01", "deviceTokenSha256": "9f86d0…" }]
   }
   ```
-- **Como o token é criado.** Um script gera os tokens dos veículos do simulador. Os hashes vão para o arquivo de cadastro; os tokens em claro vão para um arquivo local, fora do repositório, que só o simulador lê.
+- **Como o token é criado.** O script `scripts/local-credentials.mjs` gera um token aleatório de 32 bytes por veículo. Os hashes vão para `.local/registry.json`, e os tokens em claro para `.local/device-tokens.json`. A pasta `.local/` fica fora do repositório. No `docker compose up`, um container de uma execução só roda o script antes da api ([ADR-015](ADR-015-local-environment.md)).
 - **Onde é verificado.** Num hook `onRequest` do Fastify, antes de ler o corpo, para que o 401 venha antes do 413 e do 400 ([ADR-008](ADR-008-ingestion-validation.md)).
 
 **Atendente:**
 
-- **O token.** É um JWT HS256 com `sub`, `fleetIds` e `exp`, assinado por uma chave de ambiente.
-- **Como é emitido.** Um script local (`npm run token:attendant -- --fleets GAR01,GAR02`); não há tela de login.
+- **O token.** É um JWT HS256 com `sub`, `fleetIds` e `exp`. O segredo vem de `ATTENDANT_JWT_SECRET` ou do arquivo apontado por `ATTENDANT_JWT_SECRET_FILE`. No ambiente local, ele é gerado ao subir, em `.local/attendant-jwt-secret` ([ADR-015](ADR-015-local-environment.md)).
+- **Como é emitido.** Um script local (`npm run token:attendant -- --fleets GAR01,GAR02`), que lê o segredo de `.local/`. Não há tela de login.
 - **Como chega ao gateway.** No parâmetro `access_token` da URL de conexão, porque o navegador não deixa definir o cabeçalho `Authorization` numa conexão WebSocket. Por isso a URL do WebSocket nunca é registrada em log.
 - **Também nas consultas.** As rotas de consulta da api exigem o mesmo JWT, no cabeçalho `Authorization: Bearer`, e checam a frota ([ADR-012](ADR-012-public-contract.md)).
 

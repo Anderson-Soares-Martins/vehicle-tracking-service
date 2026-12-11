@@ -1,6 +1,6 @@
 # ADR-011: A última posição só anda para frente, e o offline é detectado num só lugar
 
-- **Status:** proposta, aguardando aprovação
+- **Status:** aceita
 - **Data:** 2026-12-11
 
 ## Contexto

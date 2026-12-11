@@ -4,6 +4,7 @@
   "entryFile": "main",
   "compilerOptions": {
     "tsConfigPath": "tsconfig.build.json",
-    "deleteOutDir": true
+    "deleteOutDir": true,
+    "assets": ["infra/database/migrations/*.sql"]
   }
 }

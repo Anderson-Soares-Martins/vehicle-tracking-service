@@ -22,6 +22,17 @@ export default defineConfig({
       },
       {
         test: {
+          name: 'integration',
+          include: ['test/integration/**/*.spec.ts'],
+          setupFiles: ['test/support/docker-environment.ts'],
+          pool: 'forks',
+          fileParallelism: false,
+          testTimeout: 60_000,
+          hookTimeout: 180_000,
+        },
+      },
+      {
+        test: {
           name: 'harness',
           include: ['test/harness/**/*.spec.ts'],
           setupFiles: ['test/support/docker-environment.ts'],

@@ -1,6 +1,6 @@
 # ADR-004: WebSocket com a lib `ws` e Redis Pub/Sub para escalar o gateway
 
-- **Status:** proposta, aguardando aprovação
+- **Status:** aceita
 - **Data:** 2026-12-11
 
 ## Contexto

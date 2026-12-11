@@ -1,6 +1,6 @@
 # ADR-007: Integração com o sistema de escala de viagens
 
-- **Status:** proposta, aguardando aprovação
+- **Status:** aceita
 - **Data:** 2026-12-11
 
 ## Contexto

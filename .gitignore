@@ -5,3 +5,4 @@ coverage/
 .env
 .DS_Store
 test/blackbox/.logs/
+.local/

@@ -67,6 +67,7 @@ export class ServiceProcess {
     readonly name: string,
     readonly port: number,
     private readonly environment: Record<string, string>,
+    private readonly entryPoint: string = serviceEntryPoint,
   ) {}
 
   get baseUrl(): string {
@@ -85,13 +86,21 @@ export class ServiceProcess {
     return this.child !== undefined && this.child.exitCode === null && this.child.signalCode === null;
   }
 
+  get exitStatus(): { code: number | null; signal: NodeJS.Signals | null } | undefined {
+    const child = this.child;
+    if (child === undefined || this.isRunning) {
+      return undefined;
+    }
+    return { code: child.exitCode, signal: child.signalCode };
+  }
+
   async start(): Promise<void> {
     if (this.isRunning) {
       throw new Error(`${this.name} is already running`);
     }
     mkdirSync(logDirectory, { recursive: true });
     const logFile = openSync(this.logPath, 'a');
-    const child = spawn(process.execPath, ['--enable-source-maps', '--import', exitWithParentHook, serviceEntryPoint], {
+    const child = spawn(process.execPath, ['--enable-source-maps', '--import', exitWithParentHook, this.entryPoint], {
       cwd: projectRoot,
       env: { PATH: process.env.PATH ?? '', ...this.environment, ROLE: this.role, PORT: String(this.port) },
       stdio: ['ignore', logFile, logFile],

@@ -1,4 +1,5 @@
 import { createConnection } from 'node:net';
+import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { WebSocketServer } from 'ws';
 import { signHs256Jwt } from '../blackbox/support/attendant-token.js';
@@ -6,6 +7,8 @@ import { eventually } from '../blackbox/support/eventually.js';
 import { startInfrastructure, type Infrastructure } from '../blackbox/support/infrastructure.js';
 import { Monitor, rawDataToText, upgradeStatus, UpgradeRejectedError } from '../blackbox/support/monitor.js';
 import { findFreePort, ServiceProcess } from '../blackbox/support/service-process.js';
+
+const healthServerFixture = fileURLToPath(new URL('./fixtures/health-server.mjs', import.meta.url));
 
 function exchange(host: string, port: number, request: Buffer, timeoutMs = 3_000): Promise<{ reply: string; elapsedMs: number }> {
   return new Promise((resolveExchange, reject) => {
@@ -188,8 +191,8 @@ describe('infrastructure and service processes', () => {
     }
   });
 
-  it('starts the built service, kills it and restarts it on the same port', async () => {
-    const service = new ServiceProcess('api', 'harness-api', await findFreePort(), {});
+  it('starts a process, kills it and restarts it on the same port', async () => {
+    const service = new ServiceProcess('api', 'harness-api', await findFreePort(), {}, healthServerFixture);
     try {
       await service.start();
       expect((await fetch(`${service.baseUrl}/health`)).status).toBe(200);

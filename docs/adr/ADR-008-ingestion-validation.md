@@ -1,6 +1,6 @@
 # ADR-008: Formato inválido dá 400 no lote; regra violada rejeita só a posição
 
-- **Status:** proposta, aguardando aprovação
+- **Status:** aceita; revisada na Fase 2 (2026-12-11)
 - **Data:** 2026-12-11
 
 ## Contexto
@@ -28,7 +28,7 @@ Por isso, a verificação do token fica num hook `onRequest`, que roda antes de 
 | 4. Token de outro veículo que não o do `vehicleId` do corpo | handler, porque precisa do corpo | 403 |
 | 5. Regra violada numa posição | domínio | 202, com a posição em `rejected` |
 
-A ordem exata, inclusive se um middleware do Nest pode fazer o papel do hook `onRequest` com o adaptador Fastify, é conferida na Fase 2 pelos testes de caixa-preta.
+Na Fase 2, a autenticação ficou num hook `onRequest` registrado direto na instância do Fastify (`src/api/ingestion/device-authenticator.ts`). A suíte de caixa-preta confere a ordem: o token é checado antes do tamanho e do formato do corpo, e um corpo malformado com o token de outro veículo dá 400, não 403. Um middleware do Nest não foi testado nesse papel.
 
 **Formato, pelo JSON Schema do Fastify** (`@RouteSchema`, [ADR-001](ADR-001-nestjs-on-fastify.md)). Falhar aqui recusa o lote inteiro.
 

@@ -1,0 +1,10 @@
+.git
+.local
+node_modules
+dist
+coverage
+test
+docs
+observability
+*.tsbuildinfo
+.env
