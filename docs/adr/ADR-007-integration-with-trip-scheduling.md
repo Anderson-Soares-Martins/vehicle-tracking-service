@@ -40,9 +40,9 @@ A especificação pede para não acoplar demais e para não alterar o sistema ex
 | Conceito no rastreamento | Vem de | Exemplo |
 | --- | --- | --- |
 | `fleetId` | código da garagem | `GAR01` |
-| `externalVehicleId` | prefixo do veículo | `40512` |
+| `vehicleId` | prefixo do veículo | `40512` |
 
-O arquivo de cadastro inicial traz as 2 garagens e os 5 veículos do sistema de escala, mais as frotas e veículos sintéticos para os testes de carga. Os sintéticos seguem o mesmo formato, mas com identificadores que não colidem com os reais.
+O arquivo de cadastro (`REGISTRY_FILE`, formato no [ADR-010](ADR-010-simplified-auth.md)) traz as 2 garagens e os 5 veículos do sistema de escala, mais as frotas e veículos sintéticos para os testes de carga. Os sintéticos seguem o mesmo formato, mas com identificadores que não colidem com os reais.
 
 Nenhum dado de motorista entra no rastreamento.
 

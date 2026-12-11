@@ -1,0 +1,39 @@
+{
+  "name": "vehicle-tracking-service",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "nest start --watch",
+    "build": "nest build",
+    "start": "node --enable-source-maps dist/main.js",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --project unit --passWithNoTests",
+    "test:blackbox": "npm run build && vitest run --project blackbox",
+    "test:harness": "npm run build && vitest run --project harness"
+  },
+  "dependencies": {
+    "@nestjs/common": "^12.6.3",
+    "@nestjs/core": "^12.6.3",
+    "@nestjs/platform-fastify": "^12.6.3",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@nestjs/cli": "^12.0.15",
+    "@nestjs/testing": "^12.6.3",
+    "@testcontainers/postgresql": "^12.2.2",
+    "@testcontainers/redis": "^12.2.2",
+    "@testcontainers/toxiproxy": "^12.2.2",
+    "@types/node": "^26.6.11",
+    "@types/ws": "^8.18.2",
+    "eslint": "^10.16.0",
+    "testcontainers": "^12.2.2",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^4.1.12",
+    "ws": "^8.23.2"
+  }
+}

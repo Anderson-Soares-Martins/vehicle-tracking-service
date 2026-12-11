@@ -21,8 +21,24 @@ Esta autenticação é uma **simplificação para estudo**, não um desenho de p
 **Dispositivo:**
 
 - **O token.** É opaco, aleatório (32 bytes em base64url, 43 caracteres) e há um por veículo.
-- **Onde fica.** O Postgres guarda só o SHA-256 do token. Uma cópia fica no Redis (`device-token:{sha256}` → `vehicleId` e `fleetId`), e é essa cópia que a api consulta. O `fleetId` vem junto, para a fila já saber para qual canal publicar.
-- **Como é criado.** Um script de semente cria os tokens dos veículos do cadastro e do simulador.
+- **Onde fica.** Em lugar nenhum guardado em claro: o cadastro só tem o SHA-256 do token. A api consulta uma cópia no Redis (`device-token:{sha256}` → `vehicleId` e `fleetId`). O `fleetId` vem junto, para a fila já saber para qual canal publicar.
+- **Como o cadastro entra.** Revisto na Fase 1, quando a suíte de caixa-preta precisou criar o próprio cadastro ([ADR-013](ADR-013-blackbox-suite.md)):
+
+  | Opção | Prós | Contras |
+  | --- | --- | --- |
+  | Script de semente, rodado antes do serviço | não acrescenta nada ao serviço | é um passo a mais para subir, e um passo esquecido deixa a ingestão recusando tudo |
+  | **Arquivo JSON (`REGISTRY_FILE`) lido pela api ao subir** | declarativo; pode ir para o repositório, porque só tem hashes; cada teste gera o seu | mudar o cadastro exige reiniciar a api |
+  | Rota de administração | muda sem reiniciar | precisa de mais uma autenticação, e é superfície exposta |
+
+  **Escolha: o arquivo.** A api lê o arquivo ao subir e grava o espelho no Redis antes de abrir a porta. Sem Redis, ela não sobe. Uma cópia vai para o Postgres, para consultas e relatórios, mas sem bloquear a subida: com o banco fora, a cópia é tentada de novo depois. O formato:
+
+  ```json
+  {
+    "fleets": [{ "fleetId": "GAR01", "name": "Garagem Centro" }],
+    "vehicles": [{ "vehicleId": "40512", "fleetId": "GAR01", "deviceTokenSha256": "9f86d0…" }]
+  }
+  ```
+- **Como o token é criado.** Um script gera os tokens dos veículos do simulador. Os hashes vão para o arquivo de cadastro; os tokens em claro vão para um arquivo local, fora do repositório, que só o simulador lê.
 - **Onde é verificado.** Num hook `onRequest` do Fastify, antes de ler o corpo, para que o 401 venha antes do 413 e do 400 ([ADR-008](ADR-008-ingestion-validation.md)).
 
 **Atendente:**
@@ -30,6 +46,7 @@ Esta autenticação é uma **simplificação para estudo**, não um desenho de p
 - **O token.** É um JWT HS256 com `sub`, `fleetIds` e `exp`, assinado por uma chave de ambiente.
 - **Como é emitido.** Um script local (`npm run token:attendant -- --fleets GAR01,GAR02`); não há tela de login.
 - **Como chega ao gateway.** No parâmetro `access_token` da URL de conexão, porque o navegador não deixa definir o cabeçalho `Authorization` numa conexão WebSocket. Por isso a URL do WebSocket nunca é registrada em log.
+- **Também nas consultas.** As rotas de consulta da api exigem o mesmo JWT, no cabeçalho `Authorization: Bearer`, e checam a frota ([ADR-012](ADR-012-public-contract.md)).
 
 ## Consequências
 

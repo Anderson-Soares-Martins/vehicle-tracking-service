@@ -4,7 +4,7 @@ Microsserviço que recebe a posição GPS dos ônibus, guarda o histórico e ent
 
 É um projeto de estudo e portfólio. O objetivo não é só funcionar: cada decisão importante fica registrada num ADR e, sempre que possível, é medida.
 
-> **Status: Fase 0, de planejamento.** Ainda não há código. Existem a estimativa de capacidade, os ADRs e o plano por fases. As fases seguintes só começam com aprovação.
+> **Status: Fase 1, contrato e testes.** O contrato público está escrito ([openapi.yaml](docs/openapi.yaml) e [websocket-protocol.md](docs/websocket-protocol.md)), e a suíte de caixa-preta roda e falha inteira, pelo motivo certo: as rotas ainda não existem. O código ainda é só o esqueleto do boilerplate (Nest sobre Fastify, com `/health`). A implementação começa na Fase 2, com aprovação.
 
 ## O problema
 
@@ -60,6 +60,8 @@ Cada linha resume uma decisão. O ADR correspondente traz o contexto, as opçõe
 | 9 | Acesso ao banco com `pg` e SQL, sem ORM | Insert em lote, `ON CONFLICT`, `COPY` (E02) e o DDL do PostGIS ficam diretos, e o flamegraph mostra só o driver. | [ADR-009](docs/adr/ADR-009-sql-without-orm.md) |
 | 10 | Autenticação simplificada | Token por dispositivo e JWT do atendente com as frotas permitidas. O caminho de ingestão só consulta o Redis. É uma simplificação declarada. | [ADR-010](docs/adr/ADR-010-simplified-auth.md) |
 | 11 | A última posição só anda para frente, e o offline é detectado num só lugar | Comparação e troca atômica no Redis: uma posição atrasada vai para o histórico, mas não volta o marcador no mapa. O "visto por último" é marcado na chegada, então nem a fila atrasada nem o banco fora geram offline falso. | [ADR-011](docs/adr/ADR-011-last-position-and-offline.md) |
+| 12 | O contrato fecha o que a especificação deixava aberto | Envelope de erro `{ error: { code, message } }`; JWT do atendente também nas consultas; histórico com `from` e `to` obrigatórios e cursor opaco; tipos estritos (sem coerção) e campos desconhecidos ignorados; nomes e padrões de configuração. Um teste de caixa-preta precisa disso tudo fixado. | [ADR-012](docs/adr/ADR-012-public-contract.md) |
+| 13 | Suíte de caixa-preta com Testcontainers, Toxiproxy e o serviço como processos reais | Dá para matar o worker, cortar ou atrasar o Postgres e o Redis e rodar dois gateways, sem reconstruir imagem a cada mudança e sem colidir com o que já roda na máquina. Os testes não importam nada de `src/`. | [ADR-013](docs/adr/ADR-013-blackbox-suite.md) |
 
 ## Onde o plano se afasta da especificação
 
@@ -73,8 +75,11 @@ A especificação original está em `prompt-rastreamento-claude-code.md`, fora d
 | `/ready` com o Postgres fora | Reflete o problema | 200 com `"status": "degraded"` na api e no worker | Com 503, um balanceador tiraria a api do ar e a ingestão pararia ([ADR-005](docs/adr/ADR-005-single-codebase-roles.md)) |
 | Ordem dos erros na ingestão | Não definida | 401 → 413 → 400 → 403 | O token é verificado antes de ler o corpo; o 403 precisa do corpo ([ADR-008](docs/adr/ADR-008-ingestion-validation.md)) |
 | Mensagens WebSocket | `snapshot`, `position`, `vehicle_offline`, `error` | Mais `vehicle_online`, e estado online no `snapshot` | Sem isso, um veículo que volta mandando só duplicatas ficaria offline no mapa ([ADR-011](docs/adr/ADR-011-last-position-and-offline.md)) |
+| Cancelar assinatura | `unsubscribe` sem resposta | O servidor confirma com `unsubscribed` | Sem a confirmação, o cliente não sabe a partir de quando as mensagens da frota pararam ([ADR-012](docs/adr/ADR-012-public-contract.md)) |
+| Consultas HTTP | Autenticação não definida | JWT do atendente, com checagem da frota (401 e 403) | Sem isso, qualquer um leria o histórico de qualquer veículo ([ADR-012](docs/adr/ADR-012-public-contract.md)) |
+| `/health` | Só o estado | Também o papel (`role`) | Com réplicas, mostra qual papel respondeu ([ADR-012](docs/adr/ADR-012-public-contract.md)) |
 | Acesso ao banco | Não definido | `pg` e SQL, sem ORM | `COPY`, insert em lote e PostGIS diretos ([ADR-009](docs/adr/ADR-009-sql-without-orm.md)) |
-| ADRs e experimentos | ADR-001 a 005; E01 a E06 | Mais ADR-006 a 011; mais E07 e E08 | Decisões que a especificação deixava implícitas, e a comparação Nest × Fastify e tabela × TimescaleDB |
+| ADRs e experimentos | ADR-001 a 005; E01 a E06 | Mais ADR-006 a 013; mais E07 e E08 | Decisões que a especificação deixava implícitas, e a comparação Nest × Fastify e tabela × TimescaleDB |
 | Pasta | `tracking-service/` | `vehicle-tracking-service/` | Nome mais claro para o repositório de portfólio |
 
 ## Integração com o sistema de escala
@@ -84,7 +89,7 @@ O sistema de escala (`../trip-scheduling-api`, em Go) tem garagens, veículos (p
 Por isso, o rastreamento mantém um cadastro próprio, com só o necessário:
 
 - **frota (`fleetId`)**: o código da garagem, por exemplo `GAR01`;
-- **veículo (`externalVehicleId`)**: o prefixo do veículo, por exemplo `40512`.
+- **veículo (`vehicleId`)**: o prefixo do veículo, por exemplo `40512`.
 
 Os veículos sintéticos dos testes de carga seguem o mesmo formato. O sistema de escala não é alterado. Os detalhes e as opções de sincronização estão no [ADR-007](docs/adr/ADR-007-integration-with-trip-scheduling.md).
 
@@ -107,8 +112,8 @@ Os números vêm de [docs/capacity.md](docs/capacity.md). Lá cada número está
 
 | Fase | Entrega | Status |
 | --- | --- | --- |
-| 0 | ADRs, estimativa de capacidade e plano | concluída, aguardando aprovação |
-| 1 | Contrato (`docs/openapi.yaml` e `docs/websocket-protocol.md`) e testes de caixa-preta falhando pelo motivo certo | a fazer |
+| 0 | ADRs, estimativa de capacidade e plano | concluída |
+| 1 | Contrato (`docs/openapi.yaml` e `docs/websocket-protocol.md`) e testes de caixa-preta falhando pelo motivo certo | concluída, aguardando aprovação |
 | 2 | Implementação mínima até a suíte passar, com tudo subindo por `docker compose up` | a fazer |
 | 3 | Observabilidade: métricas no Prometheus e dashboard do Grafana provisionado | a fazer |
 | 4 | Testes de carga com k6 e profiling | a fazer |
@@ -128,6 +133,26 @@ Os experimentos planejados:
 | E07 | Nest com Express × Nest com Fastify × Fastify puro na rota de ingestão, para sustentar o ADR-001 com números |
 | E08 | Tabela comum × hypertable do TimescaleDB: vazão de escrita, espaço em disco com compressão e tempo de consulta do histórico |
 
+## Simplificações declaradas
+
+A especificação aceita autenticação simplificada, desde que documentada. Estas são as simplificações ([ADR-010](docs/adr/ADR-010-simplified-auth.md)):
+
+- **Dispositivo:** um token opaco por veículo. O cadastro (`REGISTRY_FILE`) guarda só o SHA-256 do token. Não há rotação, e a revogação é apagar a chave no Redis.
+- **Atendente:** um JWT HS256 com as frotas permitidas, emitido por um script local. Não há login nem renovação.
+- **Em produção:** o atendente usaria OIDC, com validação pelas chaves públicas (JWKS), e o dispositivo usaria mTLS ou um token de vida curta.
+
+## Testes
+
+Precisa de Node 26 (`.nvmrc`) e de Docker (OrbStack ou Docker Desktop). O `DOCKER_HOST` é detectado sozinho pelo contexto atual do Docker.
+
+| Comando | O que roda |
+| --- | --- |
+| `npm test` | testes unitários (`src/**/*.spec.ts`) |
+| `npm run test:harness` | o aparato dos testes de caixa-preta, testado sozinho: assinador de JWT, proxy, processos e cliente WebSocket |
+| `npm run test:blackbox` | compila e roda a suíte de caixa-preta (`test/blackbox/`) contra os três papéis, com Postgres, Redis e Toxiproxy em containers |
+
+Cada arquivo da suíte sobe o próprio ambiente, com portas aleatórias, e derruba tudo ao terminar. Os logs dos processos ficam em `test/blackbox/.logs/`. Como a suíte é organizada, e por quê, está no [ADR-013](docs/adr/ADR-013-blackbox-suite.md).
+
 ## Perguntas em aberto
 
 1. **Rotas do simulador.** O sistema de escala não tem coordenadas. As opções:
@@ -142,10 +167,16 @@ Os experimentos planejados:
 
 ```text
 docs/
-  capacity.md     estimativa de capacidade, com números medidos e estimados
-  adr/            uma decisão por arquivo: contexto, opções, decisão e consequências
+  openapi.yaml             contrato HTTP: ingestão, consultas, /health, /ready e /metrics
+  websocket-protocol.md    contrato do WebSocket: mensagens, garantias, heartbeat e reconexão
+  capacity.md              estimativa de capacidade, com números medidos e estimados
+  adr/                     uma decisão por arquivo: contexto, opções, decisão e consequências
+test/
+  blackbox/                suíte de caixa-preta, só por HTTP e WebSocket
+  harness/                 testes do próprio aparato da suíte
+.env.example               todas as variáveis de ambiente, com os padrões
 ```
 
-Nas próximas fases entram `docs/openapi.yaml`, `docs/websocket-protocol.md` e `docs/experiments/`.
+Nas próximas fases entra `docs/experiments/`.
 
 Os nomes no código ficam em inglês; a documentação fica em português.

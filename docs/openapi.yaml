@@ -1,0 +1,534 @@
+openapi: 3.1.0
+info:
+  title: Serviço de rastreamento veicular
+  version: 0.1.0
+  description: |
+    Contrato HTTP do serviço. O protocolo do WebSocket está em [websocket-protocol.md](websocket-protocol.md).
+
+    - Só o papel `api` expõe as rotas `/v1`. Os três papéis (`api`, `worker` e `gateway`) expõem `/health`, `/ready` e `/metrics` ([ADR-005](adr/ADR-005-single-codebase-roles.md)).
+    - Todo erro usa o envelope `Error`: um `code` estável, em inglês, para o cliente decidir o que fazer, e uma `message` em português, para pessoas ([ADR-012](adr/ADR-012-public-contract.md)).
+    - Datas são sempre ISO 8601 em UTC, com `Z`. Nas respostas, sempre com milissegundos (`2026-12-11T11:45:00.000Z`), mesmo que o dispositivo tenha enviado sem.
+    - A suíte de caixa-preta em `test/blackbox/` verifica este contrato.
+servers:
+  - url: http://localhost:3000
+    description: api no docker compose
+tags:
+  - name: ingestion
+    description: Entrada das posições enviadas pelos veículos.
+  - name: queries
+    description: Consultas dos atendentes. Exigem o JWT do atendente e respeitam as frotas dele.
+  - name: operations
+    description: Saúde, prontidão e métricas, em todos os papéis.
+paths:
+  /v1/positions:
+    post:
+      tags: [ingestion]
+      operationId: ingestPositions
+      summary: Recebe um lote de posições de um veículo
+      description: |
+        As verificações acontecem nesta ordem, e a primeira que falhar define a resposta ([ADR-008](adr/ADR-008-ingestion-validation.md)):
+
+        1. token do dispositivo ausente ou desconhecido → 401;
+        2. corpo maior que `INGEST_MAX_BODY_BYTES` (padrão 64 KiB) → 413;
+        3. formato inválido → 400, e o lote inteiro é recusado;
+        4. `vehicleId` diferente do veículo do token → 403;
+        5. regra violada numa posição → só aquela posição entra em `rejected`, e o resto segue.
+
+        Regras de cada posição (passo 5). Cada posição recebe um único motivo, o primeiro desta lista que falhar:
+
+        | Motivo | Regra |
+        | --- | --- |
+        | `lat_out_of_range` | `lat` fora de −90 a 90 |
+        | `lng_out_of_range` | `lng` fora de −180 a 180 |
+        | `speed_out_of_range` | `speedKmh` fora de 0 a 300 |
+        | `heading_out_of_range` | `heading` fora de 0 a 359 |
+        | `recorded_at_invalid` | `recordedAt` não é ISO 8601 em UTC com `Z` |
+        | `recorded_at_in_future` | `recordedAt` mais de `INGEST_MAX_FUTURE_SKEW_MS` (padrão 30 s) à frente do relógio do servidor |
+        | `recorded_at_too_old` | `recordedAt` mais antigo que `INGEST_MAX_AGE_MS` (padrão 24 h) |
+
+        Deduplicação ([ADR-006](adr/ADR-006-ingestion-idempotency.md)): a chave é `(vehicleId, recordedAt)`, com precisão de milissegundos. Uma posição válida cuja chave já foi vista em `DEDUP_WINDOW_MS` (padrão 1 h), inclusive no mesmo lote, conta em `duplicates` e não é enfileirada. Fora da janela, a repetição pode ser contada em `accepted`, mas o histórico nunca a grava duas vezes.
+
+        `accepted + duplicates + rejected.length` é sempre igual ao número de posições do lote.
+
+        Campos desconhecidos são ignorados. Uma resposta 4xx não deve ser reenviada sem correção. Uma 503 pode ser reenviada depois do `Retry-After`.
+      security:
+        - deviceToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PositionBatch'
+            example:
+              vehicleId: '40512'
+              positions:
+                - lat: -27.5954
+                  lng: -48.548
+                  speedKmh: 42.5
+                  heading: 180
+                  recordedAt: '2026-12-11T11:45:00.000Z'
+      responses:
+        '202':
+          description: Lote processado. Vale mesmo quando todas as posições foram rejeitadas.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IngestResult'
+              example:
+                accepted: 2
+                duplicates: 0
+                rejected:
+                  - index: 1
+                    reason: lat_out_of_range
+        '400':
+          $ref: '#/components/responses/InvalidBody'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: O token pertence a outro veículo (`vehicle_forbidden`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          description: O corpo passou de `INGEST_MAX_BODY_BYTES` (`payload_too_large`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '415':
+          description: O corpo não é `application/json` (`unsupported_media_type`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: |
+            - `service_unavailable`: o Redis está fora. A resposta sai sem esperar a reconexão.
+            - `queue_full`: a fila passou de `QUEUE_MAX_LENGTH` entradas ([ADR-002](adr/ADR-002-redis-streams-queue.md)). Sempre traz `Retry-After`.
+          headers:
+            Retry-After:
+              description: Segundos até tentar de novo.
+              schema:
+                type: integer
+                minimum: 1
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /v1/vehicles/{vehicleId}/last-position:
+    get:
+      tags: [queries]
+      operationId: getLastPosition
+      summary: Última posição de um veículo
+      description: A posição de maior `recordedAt` já processada, lida do Redis ([ADR-011](adr/ADR-011-last-position-and-offline.md)). Não depende do Postgres.
+      security:
+        - attendantToken: []
+      parameters:
+        - $ref: '#/components/parameters/VehicleId'
+      responses:
+        '200':
+          description: Última posição e estado do veículo.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VehicleState'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/FleetForbidden'
+        '404':
+          description: |
+            - `vehicle_not_found`: o veículo não está no cadastro;
+            - `position_not_found`: o veículo existe, mas ainda não tem posição processada.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v1/vehicles/{vehicleId}/history:
+    get:
+      tags: [queries]
+      operationId: getHistory
+      summary: Histórico de posições de um veículo, paginado por cursor
+      description: |
+        Posições com `from <= recordedAt < to`, em ordem crescente de `recordedAt`. Lido do Postgres: com o Postgres fora, responde 503.
+
+        Para a próxima página, repita a consulta com os mesmos `from`, `to` e `limit` e com `cursor` igual ao `nextCursor` recebido. A última página traz `nextCursor: null`. O cursor é opaco: aponta para a última posição entregue, então posições gravadas depois, dentro do intervalo, ainda aparecem nas páginas seguintes, desde que tenham `recordedAt` maior que ela.
+      security:
+        - attendantToken: []
+      parameters:
+        - $ref: '#/components/parameters/VehicleId'
+        - name: from
+          in: query
+          required: true
+          description: Início do intervalo, inclusivo.
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: true
+          description: Fim do intervalo, exclusivo. Precisa ser maior que `from`.
+          schema:
+            type: string
+            format: date-time
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+            default: 100
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Uma página do histórico.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HistoryPage'
+        '400':
+          description: '`from` ou `to` ausente ou inválido, `from >= to`, `limit` fora da faixa ou `cursor` inválido (`invalid_query`).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/FleetForbidden'
+        '404':
+          description: O veículo não está no cadastro (`vehicle_not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v1/fleets/{fleetId}/vehicles/positions:
+    get:
+      tags: [queries]
+      operationId: getFleetPositions
+      summary: Última posição de todos os veículos de uma frota
+      description: Só os veículos que já têm posição processada. Lido do Redis. É também a rota usada pela alternativa de polling do E01.
+      security:
+        - attendantToken: []
+      parameters:
+        - name: fleetId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Identifier'
+      responses:
+        '200':
+          description: As posições da frota.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FleetPositions'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/FleetForbidden'
+        '404':
+          description: A frota não está no cadastro (`fleet_not_found`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /health:
+    get:
+      tags: [operations]
+      operationId: getHealth
+      summary: O processo está vivo
+      description: Não consulta dependências. Serve ao `livenessProbe` e ao `healthcheck` do compose.
+      responses:
+        '200':
+          description: Processo vivo.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+  /ready:
+    get:
+      tags: [operations]
+      operationId: getReadiness
+      summary: O papel consegue fazer o seu trabalho
+      description: |
+        Cada papel responde 503 só pelo que ele precisa para funcionar ([ADR-005](adr/ADR-005-single-codebase-roles.md)):
+
+        | Papel | 503 quando | 200 `degraded` quando | Verificações |
+        | --- | --- | --- | --- |
+        | `api` | Redis fora | Postgres fora | `redis`, `postgres` |
+        | `worker` | Redis fora | Postgres fora | `redis`, `postgres` |
+        | `gateway` | Redis fora | | `redis` |
+      responses:
+        '200':
+          description: Pronto (`ok`) ou funcionando com limitação (`degraded`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Readiness'
+              example:
+                status: degraded
+                role: api
+                checks:
+                  redis: up
+                  postgres: down
+        '503':
+          description: Não consegue trabalhar (`unavailable`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Readiness'
+  /metrics:
+    get:
+      tags: [operations]
+      operationId: getMetrics
+      summary: Métricas no formato de texto do Prometheus
+      description: Métricas padrão do Node (como `process_cpu_user_seconds_total`) e as do serviço, todas com o rótulo `role`. A lista completa entra na Fase 3.
+      responses:
+        '200':
+          description: Formato de exposição de texto do Prometheus.
+          content:
+            text/plain; version=0.0.4:
+              schema:
+                type: string
+components:
+  securitySchemes:
+    deviceToken:
+      type: http
+      scheme: bearer
+      description: Token opaco do dispositivo, um por veículo ([ADR-010](adr/ADR-010-simplified-auth.md)).
+    attendantToken:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT HS256 do atendente, com `sub`, `fleetIds` e `exp` ([ADR-010](adr/ADR-010-simplified-auth.md)).
+  parameters:
+    VehicleId:
+      name: vehicleId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Identifier'
+  responses:
+    InvalidBody:
+      description: O corpo não segue o formato (`invalid_body`). O lote inteiro é recusado.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: invalid_body
+              message: 'O corpo da requisição é inválido: positions/0 precisa ter a propriedade lat.'
+    Unauthorized:
+      description: Token ausente, malformado, desconhecido, expirado ou com assinatura inválida (`unauthorized`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    FleetForbidden:
+      description: O token do atendente não dá acesso à frota (`fleet_forbidden`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    ServiceUnavailable:
+      description: Uma dependência necessária está fora (`service_unavailable`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  schemas:
+    Identifier:
+      type: string
+      minLength: 1
+      maxLength: 64
+      pattern: '^[A-Za-z0-9_-]+$'
+    PositionBatch:
+      type: object
+      required: [vehicleId, positions]
+      properties:
+        vehicleId:
+          $ref: '#/components/schemas/Identifier'
+        positions:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items:
+            $ref: '#/components/schemas/IncomingPosition'
+    IncomingPosition:
+      type: object
+      description: O formato é verificado aqui (tipos e campos obrigatórios). As faixas de valor são regras de cada posição e geram `rejected`, não 400.
+      required: [lat, lng, speedKmh, heading, recordedAt]
+      properties:
+        lat:
+          type: number
+        lng:
+          type: number
+        speedKmh:
+          type: number
+        heading:
+          type: number
+        recordedAt:
+          type: string
+    IngestResult:
+      type: object
+      required: [accepted, duplicates, rejected]
+      properties:
+        accepted:
+          type: integer
+          minimum: 0
+          description: Posições enfileiradas.
+        duplicates:
+          type: integer
+          minimum: 0
+          description: Posições válidas já vistas dentro da janela de deduplicação.
+        rejected:
+          type: array
+          items:
+            $ref: '#/components/schemas/Rejection'
+    Rejection:
+      type: object
+      required: [index, reason]
+      properties:
+        index:
+          type: integer
+          minimum: 0
+          description: Posição no array `positions` do lote.
+        reason:
+          $ref: '#/components/schemas/RejectionReason'
+    RejectionReason:
+      type: string
+      enum:
+        - lat_out_of_range
+        - lng_out_of_range
+        - speed_out_of_range
+        - heading_out_of_range
+        - recorded_at_invalid
+        - recorded_at_in_future
+        - recorded_at_too_old
+    Position:
+      description: Uma posição como foi guardada. Tem só estes campos; campos desconhecidos do envio não são guardados.
+      type: object
+      required: [lat, lng, speedKmh, heading, recordedAt]
+      properties:
+        lat:
+          type: number
+        lng:
+          type: number
+        speedKmh:
+          type: number
+        heading:
+          type: number
+        recordedAt:
+          type: string
+          format: date-time
+    VehicleState:
+      description: A última posição de um veículo e se ele está online. É o mesmo formato dos itens do `snapshot` no WebSocket.
+      allOf:
+        - $ref: '#/components/schemas/Position'
+        - type: object
+          required: [vehicleId, fleetId, online, lastSeenAt]
+          properties:
+            vehicleId:
+              $ref: '#/components/schemas/Identifier'
+            fleetId:
+              $ref: '#/components/schemas/Identifier'
+            online:
+              type: boolean
+              description: '`false` depois de `OFFLINE_AFTER_MS` (padrão 30 s) sem lote do veículo, até ele enviar de novo.'
+            lastSeenAt:
+              type: string
+              format: date-time
+              description: Horário do servidor na chegada do último lote do veículo com alguma posição válida.
+    HistoryPage:
+      type: object
+      required: [vehicleId, items, nextCursor]
+      properties:
+        vehicleId:
+          $ref: '#/components/schemas/Identifier'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Position'
+        nextCursor:
+          type: [string, 'null']
+    FleetPositions:
+      type: object
+      required: [fleetId, vehicles]
+      properties:
+        fleetId:
+          $ref: '#/components/schemas/Identifier'
+        vehicles:
+          type: array
+          items:
+            $ref: '#/components/schemas/VehicleState'
+    Health:
+      type: object
+      required: [status, role]
+      properties:
+        status:
+          const: ok
+        role:
+          $ref: '#/components/schemas/Role'
+    Readiness:
+      type: object
+      required: [status, role, checks]
+      properties:
+        status:
+          type: string
+          enum: [ok, degraded, unavailable]
+        role:
+          $ref: '#/components/schemas/Role'
+        checks:
+          type: object
+          required: [redis]
+          properties:
+            redis:
+              $ref: '#/components/schemas/CheckState'
+            postgres:
+              $ref: '#/components/schemas/CheckState'
+    CheckState:
+      type: string
+      enum: [up, down]
+    Role:
+      type: string
+      enum: [api, worker, gateway]
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum:
+                - invalid_body
+                - invalid_query
+                - unauthorized
+                - vehicle_forbidden
+                - fleet_forbidden
+                - vehicle_not_found
+                - position_not_found
+                - fleet_not_found
+                - payload_too_large
+                - unsupported_media_type
+                - service_unavailable
+                - queue_full
+            message:
+              type: string
+              description: Em português, para pessoas. Nunca traz stack trace nem detalhes internos.
