@@ -1,7 +1,6 @@
-import { readFileSync } from 'node:fs';
 import process from 'node:process';
-import { parseArgs, TextEncoder } from 'node:util';
-import { SignJWT } from 'jose';
+import { parseArgs } from 'node:util';
+import { parseFleetList, readAttendantSecret, signAttendantToken } from './sign-attendant-token.mjs';
 
 const { values } = parseArgs({
   options: {
@@ -12,23 +11,18 @@ const { values } = parseArgs({
   },
 });
 
-const fleetIds = (values.fleets ?? '')
-  .split(',')
-  .map((fleetId) => fleetId.trim())
-  .filter((fleetId) => fleetId !== '');
+const fleetIds = parseFleetList(values.fleets);
 
 if (fleetIds.length === 0) {
   process.stderr.write('usage: npm run token:attendant -- --fleets GAR01,GAR02 [--subject atendente-1] [--expires-in 8h]\n');
   process.exit(2);
 }
 
-const secret = process.env.ATTENDANT_JWT_SECRET || readFileSync(values['secret-file'], 'utf8').trim();
-
-const token = await new SignJWT({ fleetIds })
-  .setProtectedHeader({ alg: 'HS256' })
-  .setSubject(values.subject)
-  .setIssuedAt()
-  .setExpirationTime(values['expires-in'])
-  .sign(new TextEncoder().encode(secret));
+const token = await signAttendantToken({
+  fleetIds,
+  subject: values.subject,
+  expiresIn: values['expires-in'],
+  secret: readAttendantSecret(values['secret-file']),
+});
 
 process.stdout.write(`${token}\n`);

@@ -53,6 +53,10 @@ O k6 vai rodar na mesma máquina que o sistema medido e disputar CPU com ele. Po
 | Cabeçalhos HTTP da requisição | 173 |
 | Resposta 202 completa, com cabeçalhos | 220 |
 | Mensagem WebSocket `position` | 158, mais 4 de cabeçalho do frame = 162 |
+| Mensagem WebSocket `position`, medida na Fase 3 | 160 a 166, média 165,0 (1.967 mensagens da frota `SIM01`), mais 4 de cabeçalho |
+| Mensagem WebSocket `snapshot` de uma frota com 300 veículos, medida na Fase 3 | 60.961, cerca de 203 por veículo |
+
+A medida da Fase 3 é maior que a conta porque o simulador usa identificadores maiores (`SIM01-0001` e `SIM01`, contra `bus-00001` e `F01`) e coordenadas com 6 casas decimais. Ela foi feita com um cliente WebSocket assinando `SIM01` enquanto o simulador rodava 300 veículos ([ADR-017](adr/ADR-017-simulator-routes-and-synthetic-fleets.md)).
 
 O cabeçalho de um frame do servidor tem 2 bytes quando a mensagem tem até 125 bytes, e 4 bytes entre 126 e 65.535. A `position` tem 158, então leva 4.
 
@@ -220,7 +224,7 @@ O número de mensagens depende inteiramente de quantas frotas cada mapa assina. 
 | Posições por frota | 1.000 veículos ÷ 5 s | 200 por segundo |
 | Mensagens por mapa | uma frota | 200 por segundo |
 | Mensagens enviadas pelos gateways | 500 mapas × 200 | **100.000 por segundo** |
-| Bytes enviados pelos gateways | 100.000 × 162 bytes | **≈ 16,2 MB/s (130 Mbit/s)** |
+| Bytes enviados pelos gateways | 100.000 × 162 bytes | **≈ 16,2 MB/s (130 Mbit/s)**; com o tamanho medido na Fase 3 (169 bytes com o cabeçalho), ≈ 16,9 MB/s |
 | Se cada mapa recebesse todas as frotas | 500 × 2.000 | 1.000.000 mensagens/s, ≈ 162 MB/s |
 | Publicações no Redis Pub/Sub | uma por posição que avança a última posição | até 2.000 por segundo |
 | Mensagens recebidas do Pub/Sub, pior caso | 2.000 × N gateways | 2.000 × N por segundo |

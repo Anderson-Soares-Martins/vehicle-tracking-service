@@ -1,6 +1,7 @@
 import { type DynamicModule, Module } from '@nestjs/common';
 import { CoreModule, type CoreResources } from '../core.module.js';
 import { FleetHub } from './fleet-hub.js';
+import { GatewayMetrics } from './gateway-metrics.js';
 import { StreamServer } from './stream-server.js';
 
 @Module({})
@@ -9,7 +10,7 @@ export class GatewayModule {
     return {
       module: GatewayModule,
       imports: [CoreModule.register(resources)],
-      providers: [FleetHub, StreamServer],
+      providers: [GatewayMetrics, FleetHub, StreamServer],
     };
   }
 }

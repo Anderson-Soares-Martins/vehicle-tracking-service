@@ -5,7 +5,9 @@ import { authenticatedDevice } from './device-authenticator.js';
 import { type IngestResult, IngestionService, type PositionBatch } from './ingestion.service.js';
 import { positionBatchSchema } from './position-batch.schema.js';
 
-@Controller('v1/positions')
+export const ingestRoute = '/v1/positions';
+
+@Controller(ingestRoute)
 export class IngestionController {
   constructor(private readonly ingestion: IngestionService) {}
 

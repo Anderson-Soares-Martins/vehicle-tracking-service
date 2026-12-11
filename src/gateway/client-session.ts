@@ -5,7 +5,7 @@ import type { Logger } from '../infra/logger.js';
 import type { VehicleStateReader } from '../infra/vehicle-state-reader.js';
 import { type ClientMessage, parseClientMessage } from './client-message.js';
 import type { FleetEvent, FleetHub, FleetListener } from './fleet-hub.js';
-import type { Outbox } from './outbox.js';
+import type { Outbox, OutboxMessageType } from './outbox.js';
 
 interface FleetSubscription {
   live: boolean;
@@ -167,13 +167,13 @@ export class ClientSession implements FleetListener {
         return;
       }
       subscription.newestRecordedAt.set(event.vehicleId, event.recordedAtMs);
-      this.outbox.pushLatest(`position:${event.vehicleId}`, event.raw, event.fleetId);
+      this.outbox.pushLatest(`position:${event.vehicleId}`, { type: event.type, data: event.raw }, event.fleetId);
       return;
     }
-    this.outbox.pushLatest(`presence:${event.vehicleId}`, event.raw, event.fleetId);
+    this.outbox.pushLatest(`presence:${event.vehicleId}`, { type: event.type, data: event.raw }, event.fleetId);
   }
 
-  private sendControl(message: object): void {
-    this.outbox.pushControl(JSON.stringify(message));
+  private sendControl(message: { type: OutboxMessageType } & Record<string, unknown>): void {
+    this.outbox.pushControl({ type: message.type, data: JSON.stringify(message) });
   }
 }

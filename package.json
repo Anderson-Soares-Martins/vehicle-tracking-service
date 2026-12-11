@@ -8,13 +8,16 @@
     "build": "nest build",
     "start": "node --enable-source-maps dist/main.js",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p simulator",
     "local:credentials": "node scripts/local-credentials.mjs .local",
     "token:attendant": "node scripts/attendant-token.mjs",
+    "map:url": "node scripts/map-url.mjs",
+    "simulate": "node simulator/main.ts",
     "test": "vitest run --project unit --passWithNoTests",
     "test:blackbox": "npm run build && vitest run --project blackbox",
     "test:integration": "npm run build && vitest run --project integration",
-    "test:harness": "npm run build && vitest run --project harness"
+    "test:harness": "npm run build && vitest run --project harness",
+    "dashboard:build": "node scripts/build-dashboard.mjs"
   },
   "dependencies": {
     "@nestjs/common": "^12.6.3",
@@ -41,6 +44,7 @@
     "@types/pg": "^8.23.1",
     "@types/ws": "^8.18.2",
     "eslint": "^10.16.0",
+    "leaflet": "1.9.4",
     "testcontainers": "^12.2.2",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.74.0",

@@ -3,6 +3,7 @@ import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { delay, eventually } from '../blackbox/support/eventually.js';
 import { startInfrastructure, type Infrastructure } from '../blackbox/support/infrastructure.js';
+import { scrapeMetrics } from '../blackbox/support/prometheus.js';
 import { findFreePort, ServiceProcess } from '../blackbox/support/service-process.js';
 
 const maxDeliveries = 3;
@@ -88,7 +89,12 @@ describe('worker dead-letter', () => {
     await infrastructure.stop();
   }, 60_000);
 
+  async function deadLetterCount(): Promise<number> {
+    return (await scrapeMetrics(worker.baseUrl)).value('tracking_dead_letter_total', { group: 'history' });
+  }
+
   it('moves entries the database refuses and entries that do not decode to the dead-letter stream after the delivery limit', async () => {
+    const countedBefore = await deadLetterCount();
     const good = queued('good-vehicle', '2026-12-11T12:00:00.000Z');
     const refusedByDatabase = queued('poison-vehicle', '2026-99-99T00:00:00.000Z');
     const refusedId = await redis.xadd('positions', '*', 'position', JSON.stringify(refusedByDatabase));
@@ -107,6 +113,7 @@ describe('worker dead-letter', () => {
     expect(letters.every((letter) => letter.group === 'history' && letter.deliveries === String(maxDeliveries))).toBe(true);
     expect(letters.find((letter) => letter['entry-id'] === refusedId)?.position).toBe(JSON.stringify(refusedByDatabase));
     expect(await storedRecordedAt('good-vehicle')).toEqual([good.recordedAt]);
+    expect((await deadLetterCount()) - countedBefore).toBe(2);
     await eventually(async () => {
       expect(await redis.xlen('positions')).toBe(0);
     });
@@ -114,6 +121,7 @@ describe('worker dead-letter', () => {
 
   it('does not count deliveries that failed because Postgres was down', async () => {
     const before = (await deadLetters()).length;
+    const countedBefore = await deadLetterCount();
     const position = queued('outage-vehicle', '2026-12-11T12:30:00.000Z');
     try {
       await infrastructure.setAvailable('postgres', false);
@@ -130,5 +138,6 @@ describe('worker dead-letter', () => {
       { timeoutMs: 20_000, intervalMs: 200 },
     );
     expect(await deadLetters()).toHaveLength(before);
+    expect(await deadLetterCount()).toBe(countedBefore);
   });
 });

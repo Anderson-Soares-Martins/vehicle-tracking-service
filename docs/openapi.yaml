@@ -295,7 +295,12 @@ paths:
       tags: [operations]
       operationId: getMetrics
       summary: Métricas no formato de texto do Prometheus
-      description: Métricas padrão do Node (como `process_cpu_user_seconds_total`) e as do serviço, todas com o rótulo `role`. A lista completa entra na Fase 3.
+      description: |
+        Todas as séries levam o rótulo `role`. Cada papel expõe as métricas padrão do Node (`collectDefaultMetrics` do `prom-client`: CPU, memória, heap, GC e atraso do event loop) e as próprias. Toda combinação conhecida de rótulos começa em zero ([ADR-016](adr/ADR-016-metrics-and-dashboard.md)).
+
+        - `api`: `tracking_positions_received_total{status}`, `tracking_positions_rejected_total{reason}`, `tracking_ingest_request_duration_seconds{code}` e `tracking_queue_pending_messages{group}`.
+        - `worker`: `tracking_db_batch_size`, `tracking_db_write_duration_seconds{outcome}` e `tracking_dead_letter_total{group}`.
+        - `gateway`: `tracking_e2e_latency_seconds`, `tracking_ws_connections_active`, `tracking_ws_messages_sent_total{type}`, `tracking_ws_messages_dropped_total{reason}` e `tracking_ws_bytes_sent_total`.
       responses:
         '200':
           description: Formato de exposição de texto do Prometheus.

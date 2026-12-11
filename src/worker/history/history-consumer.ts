@@ -8,6 +8,7 @@ import { LOGGER, type Logger } from '../../infra/logger.js';
 import { RedisConnections } from '../../infra/redis.js';
 import { BackgroundTask, retryDelayMs } from '../background-task.js';
 import { type StreamEntry, StreamReader } from '../stream-reader.js';
+import { WorkerMetrics } from '../worker-metrics.js';
 import { PositionHistoryWriter } from './position-history.writer.js';
 
 interface DecodedEntry {
@@ -27,6 +28,7 @@ export class HistoryConsumer implements OnApplicationBootstrap, BeforeApplicatio
     redis: RedisConnections,
     private readonly migrator: SchemaMigrator,
     private readonly writer: PositionHistoryWriter,
+    private readonly metrics: WorkerMetrics,
   ) {
     this.reader = new StreamReader('history', redis.openBlocking('history-reader'), redis.commands);
   }
@@ -170,6 +172,7 @@ export class HistoryConsumer implements OnApplicationBootstrap, BeforeApplicatio
         new Date().toISOString(),
         ...entry.fields,
       ]);
+      this.metrics.deadLettered('history', 1);
       this.logger.error({ entryId: entry.id, deliveries: entry.deliveries }, 'entry moved to the dead-letter stream');
     }
   }

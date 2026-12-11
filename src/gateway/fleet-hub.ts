@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { fleetChannel, fleetChannelPrefix } from '../domain/redis-keys.js';
 import { LOGGER, type Logger } from '../infra/logger.js';
 import { RedisConnections } from '../infra/redis.js';
+import { GatewayMetrics } from './gateway-metrics.js';
 
 const fleetEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('position'), vehicleId: z.string(), recordedAt: z.string() }),
@@ -47,6 +48,7 @@ export class FleetHub implements OnModuleInit, BeforeApplicationShutdown {
   constructor(
     private readonly redis: RedisConnections,
     @Inject(LOGGER) private readonly logger: Logger,
+    private readonly metrics: GatewayMetrics,
   ) {
     this.subscriber = redis.openSubscriber('fleet-subscriber');
     this.subscriber.on('message', (channel: string, message: string) => {
@@ -114,6 +116,9 @@ export class FleetHub implements OnModuleInit, BeforeApplicationShutdown {
     if (event === undefined) {
       this.logger.warn({ channel }, 'ignored a malformed fleet message');
       return;
+    }
+    if (event.type === 'position') {
+      this.metrics.positionFannedOut(event.recordedAtMs);
     }
     for (const listener of fleetListeners) {
       listener.onFleetEvent(event);

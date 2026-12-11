@@ -7,6 +7,7 @@ import { HistoryConsumer } from './history/history-consumer.js';
 import { PositionHistoryWriter } from './history/position-history.writer.js';
 import { PresenceScanner } from './presence/presence-scanner.js';
 import { RealtimeConsumer } from './realtime/realtime-consumer.js';
+import { WorkerMetrics } from './worker-metrics.js';
 
 @Injectable()
 class StreamGroupsSetup implements OnModuleInit {
@@ -24,7 +25,7 @@ export class WorkerModule {
     return {
       module: WorkerModule,
       imports: [CoreModule.register(resources)],
-      providers: [StreamGroupsSetup, SchemaMigrator, PositionHistoryWriter, HistoryConsumer, RealtimeConsumer, PresenceScanner],
+      providers: [WorkerMetrics, StreamGroupsSetup, SchemaMigrator, PositionHistoryWriter, HistoryConsumer, RealtimeConsumer, PresenceScanner],
     };
   }
 }

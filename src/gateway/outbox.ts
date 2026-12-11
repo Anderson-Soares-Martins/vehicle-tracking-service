@@ -10,8 +10,24 @@ export interface OutboxLimits {
   slowClientTimeoutMs: number;
 }
 
-interface QueuedMessage {
+export const outboxMessageTypes = ['snapshot', 'position', 'vehicle_offline', 'vehicle_online', 'unsubscribed', 'error'] as const;
+export type OutboxMessageType = (typeof outboxMessageTypes)[number];
+
+export const outboxDropReasons = ['superseded', 'unsubscribed', 'slow_client', 'connection_closed'] as const;
+export type OutboxDropReason = (typeof outboxDropReasons)[number];
+
+export interface OutboxMessage {
+  type: OutboxMessageType;
   data: string;
+}
+
+export interface OutboxObserver {
+  sent(type: OutboxMessageType, bytes: number): void;
+  dropped(reason: OutboxDropReason, count: number): void;
+}
+
+interface QueuedMessage {
+  message: OutboxMessage;
   bytes: number;
   fleetId: string | undefined;
 }
@@ -28,6 +44,7 @@ export class Outbox {
   constructor(
     private readonly transport: OutboxTransport,
     private readonly limits: OutboxLimits,
+    private readonly observer: OutboxObserver,
   ) {}
 
   get backlogBytes(): number {
@@ -38,54 +55,68 @@ export class Outbox {
     return this.queued.size;
   }
 
-  pushControl(data: string, fleetId?: string): void {
+  pushControl(message: OutboxMessage, fleetId?: string): void {
     this.controlSequence += 1;
-    this.push(`control:${String(this.controlSequence)}`, data, fleetId);
+    this.push(`control:${String(this.controlSequence)}`, message, fleetId);
   }
 
-  pushLatest(key: string, data: string, fleetId: string): void {
-    this.push(key, data, fleetId);
+  pushLatest(key: string, message: OutboxMessage, fleetId: string): void {
+    this.push(key, message, fleetId);
   }
 
   dropFleet(fleetId: string): void {
-    for (const [key, message] of this.queued) {
-      if (message.fleetId === fleetId) {
+    let dropped = 0;
+    for (const [key, queued] of this.queued) {
+      if (queued.fleetId === fleetId) {
         this.queued.delete(key);
-        this.queuedBytes -= message.bytes;
+        this.queuedBytes -= queued.bytes;
+        dropped += 1;
       }
     }
+    this.reportDropped('unsubscribed', dropped);
   }
 
   dispose(): void {
+    this.close('connection_closed');
+  }
+
+  private close(reason: OutboxDropReason): void {
+    if (this.closed) {
+      return;
+    }
     this.closed = true;
     clearTimeout(this.slowClientTimer);
+    this.reportDropped(reason, this.queued.size);
     this.queued.clear();
     this.queuedBytes = 0;
   }
 
-  private push(key: string, data: string, fleetId: string | undefined): void {
+  private push(key: string, message: OutboxMessage, fleetId: string | undefined): void {
     if (this.closed) {
+      this.reportDropped('connection_closed', 1);
       return;
     }
     if (this.queued.size === 0 && this.transport.bufferedAmount < this.limits.softLimitBytes) {
-      this.send(data);
+      this.send(message, Buffer.byteLength(message.data));
       return;
     }
     const previous = this.queued.get(key);
     if (previous !== undefined) {
       this.queued.delete(key);
       this.queuedBytes -= previous.bytes;
+      this.reportDropped('superseded', 1);
     }
-    const bytes = Buffer.byteLength(data);
-    this.queued.set(key, { data, bytes, fleetId });
+    const bytes = Buffer.byteLength(message.data);
+    this.queued.set(key, { message, bytes, fleetId });
     this.queuedBytes += bytes;
     this.watchHardLimit();
   }
 
-  private send(data: string): void {
-    this.transport.send(data, () => {
+  private send(message: OutboxMessage, bytes: number): void {
+    this.transport.send(message.data, () => {
       this.flush();
     });
+    this.observer.sent(message.type, bytes);
     this.watchHardLimit();
   }
 
@@ -95,12 +126,18 @@ export class Outbox {
       if (next.done === true) {
         break;
       }
-      const [key, message] = next.value;
+      const [key, queued] = next.value;
       this.queued.delete(key);
-      this.queuedBytes -= message.bytes;
-      this.send(message.data);
+      this.queuedBytes -= queued.bytes;
+      this.send(queued.message, queued.bytes);
     }
     this.watchHardLimit();
+  }
+
+  private reportDropped(reason: OutboxDropReason, count: number): void {
+    if (count > 0) {
+      this.observer.dropped(reason, count);
+    }
   }
 
   private watchHardLimit(): void {
@@ -115,7 +152,7 @@ export class Outbox {
     this.slowClientTimer ??= setTimeout(() => {
       this.slowClientTimer = undefined;
       if (!this.closed && this.backlogBytes > this.limits.hardLimitBytes) {
-        this.dispose();
+        this.close('slow_client');
         this.transport.close(slowClientCloseCode, 'client too slow');
       }
     }, this.limits.slowClientTimeoutMs);

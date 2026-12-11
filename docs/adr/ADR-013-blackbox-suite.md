@@ -53,7 +53,7 @@ Para simular a falha do Postgres e do Redis:
 
 ## Consequências
 
-- **Tempo.** Na Fase 1, contra o esqueleto, a suíte rodava em cerca de 45 s, quase todo ele subindo containers. Na Fase 2, com a implementação, ela roda em 71 a 75 s (95 testes, duas rodadas), porque os testes que esperam (offline, retomada de pendentes, volta das dependências) somam tempo. O primeiro download das imagens soma cerca de 4,1 GB, quase tudo da imagem do Postgres (3,86 GB, [ADR-003](ADR-003-postgres-postgis-history.md)).
+- **Tempo.** Na Fase 1, contra o esqueleto, a suíte rodava em cerca de 45 s, quase todo ele subindo containers. Na Fase 2, com a implementação, ela roda em 71 a 75 s (95 testes, duas rodadas), porque os testes que esperam (offline, retomada de pendentes, volta das dependências) somam tempo. Na Fase 3, com o arquivo de métricas, ela passou a 97 a 111 s (103 testes, duas rodadas). O primeiro download das imagens soma cerca de 4,1 GB, quase tudo da imagem do Postgres (3,86 GB, [ADR-003](ADR-003-postgres-postgis-history.md)).
 - **Docker.** Com OrbStack ou Docker Desktop, o `DOCKER_HOST` vem do contexto atual do Docker, automaticamente (`test/support/docker-environment.ts`).
 - **O que a caixa-preta não cobre, e onde é coberto:**
 
@@ -62,5 +62,5 @@ Para simular a falha do Postgres e do Redis:
   | Cliente lento (coalescência e fechamento com 1013) | encher o buffer de envio de um socket local depende do tamanho dos buffers do sistema operacional, e o teste ficaria instável | `src/gateway/outbox.spec.ts`, com socket falso e relógio falso (Fase 2), e cenário `ws-fanout` com clientes lentos (Fase 4) |
   | Dead-letter | um erro de dado não chega ao worker pelas interfaces públicas, porque a validação barra antes | `test/integration/dead-letter.spec.ts` (Fase 2): o worker real, com uma entrada que o Postgres recusa e outra que não é JSON postas direto na stream; e o Postgres fora, que não pode contar como tentativa |
   | Desligamento com uma requisição em andamento | depende de o SIGTERM chegar no meio de uma requisição; a suíte aprovada na Fase 1 não foi alterada para isso | `test/integration/graceful-shutdown.spec.ts` (Fase 2): o Redis fica lento pelo Toxiproxy, a requisição recebe 202 com `Connection: close`, e o processo termina sem `SIGKILL` |
-  | Métricas específicas | entram na Fase 3 | testes da Fase 3 |
+  | Métricas específicas | ficaram para a Fase 3 | `test/blackbox/metrics.spec.ts` (Fase 3, 8 testes): lê o `/metrics` de cada papel pelo HTTP, como o Prometheus, e confere os contadores depois de cada ação. Os descartes do cliente lento ficam em `src/gateway/outbox.spec.ts`, e a dead-letter em `test/integration/dead-letter.spec.ts` |
 - **Os testes de tempo são de funcionamento, não de desempenho.** "Menos de 1 s até o mapa" num teste com um veículo só prova que o caminho não tem espera embutida. A latência sob carga é medida na Fase 4.

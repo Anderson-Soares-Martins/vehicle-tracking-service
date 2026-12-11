@@ -8,3 +8,4 @@ docs
 observability
 *.tsbuildinfo
 .env
+simulator

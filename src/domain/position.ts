@@ -6,14 +6,16 @@ export interface IncomingPosition {
   recordedAt: string;
 }
 
-export type RejectionReason =
-  | 'lat_out_of_range'
-  | 'lng_out_of_range'
-  | 'speed_out_of_range'
-  | 'heading_out_of_range'
-  | 'recorded_at_invalid'
-  | 'recorded_at_in_future'
-  | 'recorded_at_too_old';
+export const rejectionReasons = [
+  'lat_out_of_range',
+  'lng_out_of_range',
+  'speed_out_of_range',
+  'heading_out_of_range',
+  'recorded_at_invalid',
+  'recorded_at_in_future',
+  'recorded_at_too_old',
+] as const;
+export type RejectionReason = (typeof rejectionReasons)[number];
 
 export interface PositionLimits {
   maxFutureSkewMs: number;

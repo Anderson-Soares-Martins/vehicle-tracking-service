@@ -2,7 +2,9 @@ name: vehicle-tracking
 
 x-app: &app
   image: vehicle-tracking-service:local
-  build: .
+  build:
+    context: .
+    target: service
   restart: unless-stopped
   stop_grace_period: 15s
   healthcheck:
@@ -108,6 +110,20 @@ services:
       redis:
         condition: service_healthy
 
+  map:
+    image: vehicle-tracking-map:local
+    build:
+      context: .
+      target: map
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 5s
+      timeout: 2s
+      retries: 5
+    ports:
+      - 127.0.0.1:${MAP_PORT:-3500}:80
+
   prometheus:
     image: prom/prometheus:v3.9.1
     restart: unless-stopped
@@ -126,6 +142,7 @@ services:
       GF_AUTH_DISABLE_LOGIN_FORM: "true"
     volumes:
       - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/etc/grafana/dashboards:ro
       - grafana-data:/var/lib/grafana
     ports:
       - 127.0.0.1:${GRAFANA_PORT:-3400}:3000

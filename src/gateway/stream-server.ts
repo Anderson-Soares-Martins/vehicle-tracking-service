@@ -11,6 +11,7 @@ import { RedisConnections } from '../infra/redis.js';
 import { VehicleStateReader } from '../infra/vehicle-state-reader.js';
 import { ClientSession } from './client-session.js';
 import { FleetHub } from './fleet-hub.js';
+import { GatewayMetrics } from './gateway-metrics.js';
 import { Outbox } from './outbox.js';
 
 export const streamPath = '/v1/stream';
@@ -47,6 +48,7 @@ export class StreamServer implements OnApplicationBootstrap, BeforeApplicationSh
     @Inject(LOGGER) private readonly logger: Logger,
     private readonly adapterHost: HttpAdapterHost,
     private readonly hub: FleetHub,
+    private readonly metrics: GatewayMetrics,
     redis: RedisConnections,
   ) {
     this.verifier = new AttendantTokenVerifier(config.ATTENDANT_JWT_SECRET);
@@ -115,9 +117,11 @@ export class StreamServer implements OnApplicationBootstrap, BeforeApplicationSh
         hardLimitBytes: this.config.WS_BACKPRESSURE_HARD_LIMIT_BYTES,
         slowClientTimeoutMs: this.config.WS_SLOW_CLIENT_TIMEOUT_MS,
       },
+      this.metrics,
     );
     const session = new ClientSession(attendant, this.hub, this.states, outbox, this.logger);
     this.sessions.set(socket, session);
+    this.metrics.connectionOpened();
     this.hub.register(session);
     socket.on('message', (data, isBinary) => {
       session.receive(isBinary ? '' : rawDataToText(data));
@@ -131,6 +135,7 @@ export class StreamServer implements OnApplicationBootstrap, BeforeApplicationSh
     socket.on('close', () => {
       session.close();
       this.sessions.delete(socket);
+      this.metrics.connectionClosed();
     });
   }
 

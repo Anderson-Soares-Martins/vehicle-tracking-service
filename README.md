@@ -4,7 +4,7 @@ Microsserviço que recebe a posição GPS dos ônibus, guarda o histórico e ent
 
 É um projeto de estudo e portfólio. O objetivo não é só funcionar: cada decisão importante fica registrada num ADR e, sempre que possível, é medida.
 
-> **Status: Fase 2, implementação mínima, aguardando aprovação.** Os três papéis estão implementados, e tudo sobe com `docker compose up`. Passam os 95 testes da suíte de caixa-preta, mais os testes de unidade, de integração e do aparato. Ainda não existem o simulador, o mapa, os testes de carga, as métricas específicas nem o dashboard. Eles entram nas próximas fases.
+> **Status: Fase 3, observabilidade, simulador e mapa, aguardando aprovação.** Tudo sobe com `docker compose up`: os três papéis, o Prometheus, o Grafana com o dashboard e o mapa. O simulador manda posições de até 10.000 veículos sintéticos por ruas reais de Cuiabá e Brasília. Passam os 103 testes da suíte de caixa-preta, mais os de unidade, de integração e do aparato. Ainda não existem os testes de carga nem os experimentos, que entram nas Fases 4 e 5. O mapa foi conferido num Chromium headless, com captura de tela; ainda falta alguém abri-lo numa janela de navegador ([ADR-018](docs/adr/ADR-018-attendant-map.md)).
 
 ## O problema
 
@@ -63,7 +63,10 @@ Cada linha resume uma decisão. O ADR correspondente traz o contexto, as opçõe
 | 12 | O contrato fecha o que a especificação deixava aberto | Envelope de erro `{ error: { code, message } }`; JWT do atendente também nas consultas; histórico com `from` e `to` obrigatórios e cursor opaco; tipos estritos (sem coerção) e campos desconhecidos ignorados; nomes e padrões de configuração. Um teste de caixa-preta precisa disso tudo fixado. | [ADR-012](docs/adr/ADR-012-public-contract.md) |
 | 13 | Suíte de caixa-preta com Testcontainers, Toxiproxy e o serviço como processos reais | Dá para matar o worker, cortar ou atrasar o Postgres e o Redis e rodar dois gateways, sem reconstruir imagem a cada mudança e sem colidir com o que já roda na máquina. Os testes não importam nada de `src/`. | [ADR-013](docs/adr/ADR-013-blackbox-suite.md) |
 | 14 | `ioredis`, `pg`, `jose`, `zod`, `pino` e `prom-client`; constantes de tempo no código marcadas como não medidas | O `ioredis` falha na hora com o Redis fora e volta a assinar sozinho, conferido atrás do Toxiproxy. Cada timeout fixo no código tem o motivo escrito e espera a medição da Fase 4. | [ADR-014](docs/adr/ADR-014-libraries-and-runtime-constants.md) |
-| 15 | `docker compose up` gera as credenciais locais na primeira subida, e as portas só abrem em `127.0.0.1` | Nenhum segredo no repositório, e o `up` funciona num clone limpo. As portas evitam a 3000, a 8080 e a 5432, já usadas na máquina. | [ADR-015](docs/adr/ADR-015-local-environment.md) |
+| 15 | `docker compose up` gera as credenciais locais na primeira subida, e as portas só abrem em `127.0.0.1` | Nenhum segredo no repositório, e o `up` funciona num clone limpo. As portas evitam a 3000, a 8080 e a 5432, já usadas na máquina. Na Fase 3, o mesmo script cria as 10 frotas sintéticas. | [ADR-015](docs/adr/ADR-015-local-environment.md) |
+| 16 | Cada métrica no papel que vê o fato, sem rótulo por veículo, com toda série começando em zero; a fila conta `pending + lag` por grupo; a latência ponta a ponta é observada uma vez por posição, no gateway | Rótulo por veículo criaria 10.000 séries. A soma `pending + lag` mostra qual grupo está parado, o que o `XLEN` e o `XPENDING` não mostram. Observar por cliente faria o histograma medir quantos assistem. Os buckets têm fronteira exata nas metas e foram refinados depois da primeira medição. O dashboard é gerado por script e provisionado. | [ADR-016](docs/adr/ADR-016-metrics-and-dashboard.md) |
+| 17 | Simulador em `simulator/`, TypeScript rodado direto pelo Node 26, por ruas reais do OpenStreetMap baixadas uma vez do OSRM; 10 frotas sintéticas de 1.000 veículos no cadastro local | O sistema de escala não tem coordenadas, e trajetos entre terminais quase não se mexem no mapa. O simulador fala com a api só por HTTP, como um aparelho, e não entra na imagem. 22 das 24 rotas passaram no filtro. | [ADR-017](docs/adr/ADR-017-simulator-routes-and-synthetic-fleets.md) |
+| 18 | Mapa em HTML, CSS e JavaScript puros, com Leaflet 1.9.4 servido localmente por um nginx próprio, e o token no fragmento da URL | O gateway só cuida do WebSocket. Sem CDN, a CSP exige `script-src 'self'`. O fragmento não vai para o log nem para o `Referer`. | [ADR-018](docs/adr/ADR-018-attendant-map.md) |
 
 ## Onde o plano se afasta da especificação
 
@@ -81,9 +84,12 @@ A especificação original está em `prompt-rastreamento-claude-code.md`, fora d
 | Consultas HTTP | Autenticação não definida | JWT do atendente, com checagem da frota (401 e 403) | Sem isso, qualquer um leria o histórico de qualquer veículo ([ADR-012](docs/adr/ADR-012-public-contract.md)) |
 | `/health` | Só o estado | Também o papel (`role`) | Com réplicas, mostra qual papel respondeu ([ADR-012](docs/adr/ADR-012-public-contract.md)) |
 | Acesso ao banco | Não definido | `pg` e SQL, sem ORM | `COPY`, insert em lote e PostGIS diretos ([ADR-009](docs/adr/ADR-009-sql-without-orm.md)) |
-| ADRs e experimentos | ADR-001 a 005; E01 a E06 | Mais ADR-006 a 015; mais E07 e E08 | Decisões que a especificação deixava implícitas, e a comparação Nest × Fastify e tabela × TimescaleDB |
+| ADRs e experimentos | ADR-001 a 005; E01 a E06 | Mais ADR-006 a 018; mais E07 e E08 | Decisões que a especificação deixava implícitas, e a comparação Nest × Fastify e tabela × TimescaleDB |
 | Estrutura de `src/` | `api/`, `worker/`, `gateway/`, `domain/` e `infra/`, "sugerida, adapte" | As mesmas, mais `auth/`, `config/`, `http/` e `operations/` | O que os três papéis compartilham (configuração, autenticação, envelope de erro, `/health`, `/ready` e `/metrics`) fica fora das pastas de cada papel |
 | Pasta | `tracking-service/` | `vehicle-tracking-service/` | Nome mais claro para o repositório de portfólio |
+| Rotas do simulador | As do sistema de ônibus, se existirem, ou trajetos gerados | Ruas reais de Cuiabá e Brasília, calculadas uma vez pelo OSRM sobre o OpenStreetMap e guardadas em GeoJSON | O sistema de escala não tem coordenadas, e trajetos gerados entre terminais quase não se mexem no mapa ([ADR-017](docs/adr/ADR-017-simulator-routes-and-synthetic-fleets.md)) |
+| Métricas | A lista da seção 7 | Mais `tracking_dead_letter_total` | Sem ela, a dead-letter só aparece lendo o Redis ([ADR-016](docs/adr/ADR-016-metrics-and-dashboard.md)) |
+| Latência ponta a ponta | Até a chegada no cliente (seção 4) e até o envio pelo gateway (seção 7) | A métrica mede até o gateway distribuir; o mapa mede até a chegada no navegador | O Prometheus não vê o navegador, e uma observação por cliente mediria quantos assistem ([ADR-016](docs/adr/ADR-016-metrics-and-dashboard.md)) |
 
 ## O que mudou na Fase 2 em relação ao plano
 
@@ -99,6 +105,16 @@ Cada mudança está no ADR correspondente, marcado como "revisada na Fase 2".
 - **Validação:** a autenticação da ingestão ficou num hook `onRequest` do Fastify, e a suíte confere que o token é checado antes do tamanho e do formato do corpo, e o formato antes do 403 ([ADR-008](docs/adr/ADR-008-ingestion-validation.md)).
 - **Testes:** o teste de processo do aparato passou a usar um servidor mínimo, porque o serviço agora valida a configuração ao subir. Os testes que precisam mexer por dentro, ou forçar um instante exato, ficaram num projeto novo, `test/integration/`, fora da suíte aprovada na Fase 1 ([ADR-013](docs/adr/ADR-013-blackbox-suite.md)).
 
+## O que mudou na Fase 3 em relação ao plano
+
+- **Simulador e mapa entraram na Fase 3**, com a sua autorização, junto das métricas. Sem eles, o dashboard só teria dados de teste.
+- **Rotas:** a pergunta em aberto foi respondida com ruas reais do OpenStreetMap, baixadas uma vez ([ADR-017](docs/adr/ADR-017-simulator-routes-and-synthetic-fleets.md)).
+- **Fila:** o gauge `tracking_queue_pending_messages` conta, por grupo, as entradas entregues e não confirmadas mais as ainda não entregues, em vez do comprimento da stream ([ADR-016](docs/adr/ADR-016-metrics-and-dashboard.md)).
+- **Buckets:** o menor bucket da latência ponta a ponta caiu de 50 ms para 5 ms, e o da ingestão de 5 ms para 1 ms, depois que a primeira medição mostrou o Grafana interpolando dentro de um bucket só ([ADR-016](docs/adr/ADR-016-metrics-and-dashboard.md)).
+- **Cadastro local:** ganhou as frotas `SIM01` a `SIM10`. Quem já tinha `.local/` mantém os tokens ([ADR-015](docs/adr/ADR-015-local-environment.md)).
+- **Mais um container:** o `map`, com nginx, em `127.0.0.1:3500` ([ADR-018](docs/adr/ADR-018-attendant-map.md)).
+- **Saída do gateway:** a fila de cada cliente passou a avisar o que envia e o que descarta, para as métricas do WebSocket. O comportamento do cliente lento não mudou, e os 7 testes dele continuam passando.
+
 ## Como rodar
 
 Precisa de Docker (OrbStack ou Docker Desktop). O primeiro `up` demora pelo download: só a imagem do Postgres tem 3,9 GB.
@@ -113,9 +129,27 @@ docker compose up -d --build --wait
 | gateway | `ws://127.0.0.1:3200/v1/stream` |
 | worker | `http://127.0.0.1:3300` (só `/health`, `/ready` e `/metrics`) |
 | Prometheus | `http://127.0.0.1:9090` |
-| Grafana | `http://127.0.0.1:3400`, sem login, com o Prometheus já configurado |
+| Grafana | `http://127.0.0.1:3400/d/vehicle-tracking`, sem login, com o dashboard "Rastreamento de veículos" |
+| Mapa | `http://127.0.0.1:3500`, aberto pelo endereço que `npm run map:url` imprime |
 
-Na primeira subida, o serviço `local-credentials` cria a pasta `.local/`, fora do git ([ADR-015](docs/adr/ADR-015-local-environment.md)). Ela guarda o cadastro de exemplo, os tokens dos veículos e o segredo do JWT. O cadastro espelha o sistema de escala: `GAR01` (Garagem Cuiabá, veículos `40512`, `40513` e `40514`) e `GAR02` (Garagem Brasília, `50101` e `50102`).
+Na primeira subida, o serviço `local-credentials` cria a pasta `.local/`, fora do git ([ADR-015](docs/adr/ADR-015-local-environment.md)). Ela guarda o cadastro, os tokens dos veículos e o segredo do JWT. O cadastro espelha o sistema de escala, `GAR01` (Garagem Cuiabá, veículos `40512`, `40513` e `40514`) e `GAR02` (Garagem Brasília, `50101` e `50102`), e traz as frotas sintéticas `SIM01` a `SIM10`, com 1.000 veículos cada (`SIM01-0001` a `SIM10-1000`).
+
+### Simulador, mapa e dashboard
+
+Os comandos precisam de Node 26 e de `npm ci`.
+
+```bash
+npm run simulate -- --vehicles 1000 --interval 5000 --fleets 10
+npm run map:url
+```
+
+- O simulador manda posições até o Ctrl+C (ou `--duration <s>`) e imprime a vazão e a latência do POST a cada 10 s. `npm run simulate -- --help` lista as opções. Os modos são `steady`, `signal-loss`, `clock-skew`, `duplicates`, `out-of-order` e `mixed`, com `--affected` escolhendo a parte dos veículos afetados ([ADR-017](docs/adr/ADR-017-simulator-routes-and-synthetic-fleets.md)).
+- `npm run map:url` imprime o endereço do mapa com um token de 8 h para `GAR01` e `SIM01`, as frotas de Cuiabá. Para Brasília: `npm run map:url -- --fleets GAR02,SIM02`. Misturar as duas cidades deixa cada uma como um ponto só, porque o mapa se enquadra em todos os veículos.
+- O simulador com `--fleets 10` não inclui as garagens. Para elas aparecerem também, rode um segundo simulador: `npm run simulate -- --vehicles 5 --fleet-ids GAR01,GAR02`.
+- Um veículo sem posição por 30 s fica cinza no mapa. Para ver isso: `npm run simulate -- --vehicles 300 --fleet-ids SIM01 --mode signal-loss --affected 0.2 --signal-loss-seconds 40`.
+- O dashboard fica em `http://127.0.0.1:3400/d/vehicle-tracking`. A latência ponta a ponta só aparece com algum mapa aberto, porque o gateway só observa as frotas que alguém assiste ([ADR-016](docs/adr/ADR-016-metrics-and-dashboard.md)).
+
+### Uma posição à mão
 
 Para acompanhar uma frota e mandar uma posição (os scripts precisam de Node 26 e de `npm ci`):
 
@@ -145,7 +179,7 @@ Variáveis do compose, todas opcionais:
 | Variável | Padrão | Uso |
 | --- | --- | --- |
 | `API_PORT`, `GATEWAY_PORT`, `WORKER_PORT` | `3100`, `3200`, `3300` | portas no host |
-| `GRAFANA_PORT`, `PROMETHEUS_PORT` | `3400`, `9090` | portas no host |
+| `GRAFANA_PORT`, `MAP_PORT`, `PROMETHEUS_PORT` | `3400`, `3500`, `9090` | portas no host |
 | `POSTGRES_PASSWORD` | `tracking-local` | senha do Postgres, que não é publicado no host |
 | `LOG_LEVEL` | `info` | nível do log dos três papéis |
 
@@ -176,7 +210,8 @@ Os números vêm de [docs/capacity.md](docs/capacity.md). Lá cada número está
 | Memória no Redis por chave de deduplicação | 92 bytes | medido |
 | Histórico no Postgres | 141,5 bytes por posição, cerca de 24,5 GB por dia | medido (1 milhão de linhas) |
 | Última posição de 10.000 veículos no Redis | cerca de 2,3 MB | medido |
-| Mensagens WebSocket, 500 mapas com uma frota cada | 100.000 por segundo, cerca de 16 MB/s | estimado |
+| Uma mensagem WebSocket `position` | 165 bytes em média, mais 4 de cabeçalho | medido (Fase 3) |
+| Mensagens WebSocket, 500 mapas com uma frota cada | 100.000 por segundo, cerca de 17 MB/s | estimado |
 
 ## Plano por fases
 
@@ -184,8 +219,8 @@ Os números vêm de [docs/capacity.md](docs/capacity.md). Lá cada número está
 | --- | --- | --- |
 | 0 | ADRs, estimativa de capacidade e plano | concluída |
 | 1 | Contrato (`docs/openapi.yaml` e `docs/websocket-protocol.md`) e testes de caixa-preta falhando pelo motivo certo | concluída |
-| 2 | Implementação mínima até a suíte passar, com tudo subindo por `docker compose up` | concluída, aguardando aprovação |
-| 3 | Observabilidade: métricas no Prometheus e dashboard do Grafana provisionado | a fazer |
+| 2 | Implementação mínima até a suíte passar, com tudo subindo por `docker compose up` | concluída |
+| 3 | Observabilidade (métricas e dashboard do Grafana provisionado), simulador e mapa | concluída, aguardando aprovação |
 | 4 | Testes de carga com k6 e profiling | a fazer |
 | 5 | Experimentos comparativos, de E01 a E08 | a fazer |
 | 6 | README final com números reais, `npm run demo` e rascunho do post | a fazer |
@@ -219,22 +254,18 @@ Precisa de Node 26 (`.nvmrc`) e de Docker (OrbStack ou Docker Desktop). O `DOCKE
 
 | Comando | O que roda |
 | --- | --- |
-| `npm test` | testes unitários (`src/**/*.spec.ts`), entre eles o do cliente lento no gateway |
+| `npm test` | testes unitários de `src/` e de `simulator/`: o cliente lento no gateway e as métricas dele, a leitura da fila, a geometria das rotas, os modos do simulador e o filtro das rotas |
 | `npm run test:harness` | o aparato dos testes de caixa-preta, testado sozinho: assinador de JWT, proxy, processos e cliente WebSocket |
-| `npm run test:blackbox` | compila e roda a suíte de caixa-preta (`test/blackbox/`) contra os três papéis, com Postgres, Redis e Toxiproxy em containers; leva de 71 a 75 s |
-| `npm run test:integration` | compila e roda os testes de integração (`test/integration/`): a dead-letter do worker, com entradas inválidas postas direto na stream, e o desligamento da api com uma requisição em andamento |
+| `npm run test:blackbox` | compila e roda a suíte de caixa-preta (`test/blackbox/`) contra os três papéis, com Postgres, Redis e Toxiproxy em containers, incluindo as métricas de cada papel |
+| `npm run test:integration` | compila e roda os testes de integração (`test/integration/`): a dead-letter do worker, com entradas inválidas postas direto na stream e o contador `tracking_dead_letter_total`, e o desligamento da api com uma requisição em andamento |
 
 Cada arquivo da suíte sobe o próprio ambiente, com portas aleatórias, e derruba tudo ao terminar. Os logs dos processos ficam em `test/blackbox/.logs/`. Como a suíte é organizada, e por quê, está no [ADR-013](docs/adr/ADR-013-blackbox-suite.md).
 
 ## Perguntas em aberto
 
-1. **Rotas do simulador.** O sistema de escala não tem coordenadas. As opções:
-   - trajetos gerados entre os 6 terminais. É coerente com o sistema, mas um ônibus de estrada anda cerca de 110 m a cada 5 s e quase não se mexe num mapa do Brasil;
-   - ruas reais de uma cidade, baixadas uma única vez de um roteador público do OpenStreetMap e guardadas em GeoJSON no repositório. Fica bom para o GIF, mas depende de um serviço externo naquela única vez;
-   - uma grade de ruas sintética, sem depender de nada externo.
-2. **Rota nova no sistema de escala.** Uma `GET /garages/{code}/vehicles` permitiria sincronizar o cadastro por API. Só entra se você autorizar mexer no projeto entregue.
-3. **k6.** Ele não está instalado. A Fase 4 precisa de `brew install k6`.
-4. **GitHub.** Os commits são locais. O repositório remoto só é criado quando você pedir, e com o nome e a visibilidade que você escolher.
+1. **Rota nova no sistema de escala.** Uma `GET /garages/{code}/vehicles` permitiria sincronizar o cadastro por API. Só entra se você autorizar mexer no projeto entregue.
+2. **k6.** Ele não está instalado. A Fase 4 precisa de `brew install k6`.
+3. **GitHub.** Os commits são locais. O repositório remoto só é criado quando você pedir, e com o nome e a visibilidade que você escolher.
 
 ## Documentação
 
@@ -253,12 +284,15 @@ docs/
   websocket-protocol.md    contrato do WebSocket: mensagens, garantias, heartbeat e reconexão
   capacity.md              estimativa de capacidade, com números medidos e estimados
   adr/                     uma decisão por arquivo: contexto, opções, decisão e consequências
+simulator/                 simulador de veículos (TypeScript rodado direto pelo Node)
+  routes/                  rotas em GeoJSON e os scripts que as baixaram do OSRM
+web/                       mapa dos atendentes: HTML, CSS, JavaScript e a configuração do nginx
 test/
   blackbox/                suíte de caixa-preta, só por HTTP e WebSocket
   integration/             testes que precisam mexer por dentro: dead-letter e desligamento
   harness/                 testes do próprio aparato da suíte
-scripts/                   credenciais locais e token do atendente
-observability/             prometheus.yml e provisionamento do Grafana
+scripts/                   credenciais locais, token do atendente, endereço do mapa e gerador do dashboard
+observability/             prometheus.yml, provisionamento do Grafana e o dashboard em JSON
 docker-compose.yml         a stack inteira
 .env.example               todas as variáveis de ambiente, com os padrões
 .local/                    credenciais geradas na primeira subida, fora do git

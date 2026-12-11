@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { QueuedPosition } from '../../domain/queued-position.js';
 import { Database } from '../../infra/database/database.js';
+import { WorkerMetrics } from '../worker-metrics.js';
 
 const insertPositions = `
   INSERT INTO vehicle_positions (vehicle_id, recorded_at, received_at, location, speed_kmh, heading)
@@ -11,10 +12,18 @@ const insertPositions = `
 
 @Injectable()
 export class PositionHistoryWriter {
-  constructor(private readonly database: Database) {}
+  constructor(
+    private readonly database: Database,
+    private readonly metrics: WorkerMetrics,
+  ) {}
 
   async insert(positions: QueuedPosition[]): Promise<number> {
-    const result = await this.database.query(insertPositions, [
+    const result = await this.metrics.timeWrite(positions.length, () => this.run(positions));
+    return result.rowCount ?? 0;
+  }
+
+  private run(positions: QueuedPosition[]): ReturnType<Database['query']> {
+    return this.database.query(insertPositions, [
       positions.map((position) => position.vehicleId),
       positions.map((position) => position.recordedAt),
       positions.map((position) => position.receivedAt),
@@ -23,6 +32,5 @@ export class PositionHistoryWriter {
       positions.map((position) => position.speedKmh),
       positions.map((position) => position.heading),
     ]);
-    return result.rowCount ?? 0;
   }
 }

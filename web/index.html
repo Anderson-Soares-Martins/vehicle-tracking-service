@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Rastreamento de veículos</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="vendor/leaflet/leaflet.css" />
+    <link rel="stylesheet" href="map.css" />
+  </head>
+  <body>
+    <main id="map" aria-label="Mapa dos veículos"></main>
+    <aside id="panel">
+      <h1>Rastreamento</h1>
+      <p id="connection" class="state">iniciando</p>
+      <p id="notice" hidden></p>
+      <fieldset>
+        <legend>Frotas</legend>
+        <div id="fleets"></div>
+      </fieldset>
+      <dl>
+        <dt>Veículos</dt>
+        <dd id="vehicles">0</dd>
+        <dt>Online</dt>
+        <dd id="online">0</dd>
+        <dt>Offline</dt>
+        <dd id="offline">0</dd>
+        <dt>Posições/s</dt>
+        <dd id="rate">0</dd>
+        <dt>Latência p50</dt>
+        <dd id="latency-p50">-</dd>
+        <dt>Latência p95</dt>
+        <dd id="latency-p95">-</dd>
+        <dt>Latência p99</dt>
+        <dd id="latency-p99">-</dd>
+      </dl>
+      <p class="hint">Latência medida neste navegador: hora de chegada da mensagem menos o <code>recordedAt</code> do aparelho, nas últimas 1.000 posições.</p>
+      <p class="legend"><span class="dot online"></span> online <span class="dot offline"></span> offline</p>
+    </aside>
+    <script src="vendor/leaflet/leaflet.js"></script>
+    <script type="module" src="map.js"></script>
+  </body>
+</html>

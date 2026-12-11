@@ -5,6 +5,7 @@ import { encodeQueuedPosition } from '../../domain/queued-position.js';
 import { dedupKey, lastSeenKey, positionsStream } from '../../domain/redis-keys.js';
 import { ApiError, withRedis } from '../../http/api-error.js';
 import { RedisConnections } from '../../infra/redis.js';
+import { ApiMetrics } from '../api-metrics.js';
 import type { Device } from './device-authenticator.js';
 import { ingestPositionsScript } from './ingest-positions.lua.js';
 import { QueueMonitor, queueSampleIntervalMs } from './queue-monitor.js';
@@ -28,9 +29,16 @@ export class IngestionService {
     @Inject(CONFIG) private readonly config: ApiConfig,
     private readonly redis: RedisConnections,
     private readonly queue: QueueMonitor,
+    private readonly metrics: ApiMetrics,
   ) {}
 
   async ingest(device: Device, batch: PositionBatch): Promise<IngestResult> {
+    const result = await this.evaluate(device, batch);
+    this.metrics.recordIngest(result);
+    return result;
+  }
+
+  private async evaluate(device: Device, batch: PositionBatch): Promise<IngestResult> {
     if (batch.vehicleId !== device.vehicleId) {
       throw new ApiError(403, 'vehicle_forbidden', 'O token do dispositivo não pertence a este veículo.');
     }

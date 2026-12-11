@@ -1,7 +1,7 @@
 # ADR-015: Ambiente local com `docker compose up`, sem segredo no repositório
 
 - **Status:** aceita
-- **Data:** 2026-12-11 (Fase 2)
+- **Data:** 2026-12-11 (Fase 2; revisada na Fase 3)
 
 ## Contexto
 
@@ -41,21 +41,25 @@ Na máquina de desenvolvimento já rodam outros projetos com compose, um deles n
   | `GAR01` | Garagem Cuiabá | `40512`, `40513`, `40514` |
   | `GAR02` | Garagem Brasília | `50101`, `50102` |
 
+  Na Fase 3, o script passou a criar também as frotas sintéticas `SIM01` a `SIM10`, com 1.000 veículos cada, para o simulador e os testes de carga ([ADR-017](ADR-017-simulator-routes-and-synthetic-fleets.md)). Quem já tinha `.local/` mantém os tokens existentes; o script só cria os que faltam.
+
 - O token do atendente sai de `npm run token:attendant -- --fleets GAR01,GAR02`, que lê o segredo de `.local/`. A validade padrão é de 8 h (`--expires-in`).
 
 ## Outras escolhas do compose
 
 | Escolha | Por quê |
 | --- | --- |
-| Portas publicadas só em `127.0.0.1`: api 3100, gateway 3200, worker 3300, Grafana 3400 e Prometheus 9090 | Evitam a 3000, a 8080 e a 5432, já usadas na máquina, e não ficam expostas na rede local. Cada uma pode mudar por variável (`API_PORT`, `GATEWAY_PORT`, `WORKER_PORT`, `GRAFANA_PORT`, `PROMETHEUS_PORT`). |
+| Portas publicadas só em `127.0.0.1`: api 3100, gateway 3200, worker 3300, Grafana 3400, mapa 3500 (Fase 3) e Prometheus 9090 | Evitam a 3000, a 8080 e a 5432, já usadas na máquina, e não ficam expostas na rede local. Cada uma pode mudar por variável (`API_PORT`, `GATEWAY_PORT`, `WORKER_PORT`, `GRAFANA_PORT`, `MAP_PORT`, `PROMETHEUS_PORT`). |
 | Postgres e Redis sem porta publicada | Só os serviços do compose falam com eles. |
 | Senha do Postgres com padrão local (`tracking-local`), sobrescrita por `POSTGRES_PASSWORD` | O banco não é publicado no host, então a senha só vale dentro da rede do compose. Gerá-la exigiria montar a `DATABASE_URL` em tempo de execução. |
 | Grafana com acesso anônimo de administrador | É um painel local, publicado só em `127.0.0.1`. Sem login, o dashboard abre direto durante o teste de carga. |
+| Dashboard provisionado de `observability/grafana/dashboards/`, sem edição pela interface (Fase 3) | O arquivo no repositório é a única fonte ([ADR-016](ADR-016-metrics-and-dashboard.md)). |
+| Mapa num serviço `map` com nginx (Fase 3) | O gateway só cuida do WebSocket ([ADR-018](ADR-018-attendant-map.md)). |
 | Redis com `appendonly yes`, `appendfsync everysec` e `noeviction` | A fila e a deduplicação não podem sumir num restart, nem ser despejadas por falta de memória ([ADR-002](ADR-002-redis-streams-queue.md)). Com `noeviction`, o Redis cheio recusa a escrita, e a api responde 503. |
 | Uma imagem para os três papéis | O mesmo `dist/`, com o papel escolhido por `ROLE` ([ADR-005](ADR-005-single-codebase-roles.md)). |
 | Prometheus coletando a cada 5 s | Sem configuração, o Prometheus v3.9.1 coleta a cada 1 min (conferido no `/api/v1/status/config` de uma instância com configuração vazia), e um teste de carga de poucos minutos teria poucos pontos. São três alvos. O custo de coletar a cada 5 s não foi medido. |
 | `stop_grace_period` de 15 s | Acima do timeout de consulta do Postgres (10 s, [ADR-014](ADR-014-libraries-and-runtime-constants.md)), para um lote em andamento terminar antes do `SIGKILL`. |
-| Imagens com versão fixa | `node:26.14.0-bookworm-slim`, `redis:8.12.2-alpine`, `prom/prometheus:v3.9.1` e `grafana/grafana:12.3.1`. O Postgres usa `timescale/timescaledb-ha:pg18`, a mesma tag da suíte ([ADR-003](ADR-003-postgres-postgis-history.md)). |
+| Imagens com versão fixa | `node:26.14.0-bookworm-slim`, `redis:8.12.2-alpine`, `prom/prometheus:v3.9.1`, `grafana/grafana:12.3.1` e, na Fase 3, `nginx:1.30.9-alpine`. O Postgres usa `timescale/timescaledb-ha:pg18`, a mesma tag da suíte ([ADR-003](ADR-003-postgres-postgis-history.md)). |
 
 ## Consequências
 
