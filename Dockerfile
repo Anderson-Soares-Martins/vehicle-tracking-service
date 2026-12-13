@@ -8,6 +8,16 @@ COPY tsconfig.json tsconfig.build.json nest-cli.json ./
 COPY src ./src
 RUN npm run build && npm prune --omit=dev
 
+FROM dependencies AS profiler
+ENV NODE_ENV=production
+COPY --from=build /app/dist ./dist
+COPY scripts ./scripts
+RUN mkdir /profiles && chown node:node /profiles /app
+USER node
+EXPOSE 3000
+ENTRYPOINT ["node_modules/.bin/0x", "--collect-only", "--output-dir", "/profiles/{name}-{pid}", "--"]
+CMD ["node", "dist/main.js"]
+
 FROM nginx:1.30.9-alpine AS map
 COPY web/nginx.conf /etc/nginx/conf.d/default.conf
 COPY web/index.html web/map.js web/map.css /usr/share/nginx/html/

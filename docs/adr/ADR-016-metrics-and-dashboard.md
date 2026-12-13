@@ -118,8 +118,8 @@ A posição mais antiga que o tempo real não publica nunca vira mensagem, entã
 ## Dashboard
 
 - O JSON fica em `observability/grafana/dashboards/tracking.json`, e o Grafana o carrega ao subir. A edição pela interface está desligada, para o arquivo ser a única fonte.
-- O JSON é gerado por `npm run dashboard:build` (`scripts/build-dashboard.mjs`). São 21 painéis, e as consultas ficam legíveis num arquivo só, em vez de espalhadas num JSON de quase 1.000 linhas.
-- As linhas do dashboard: ingestão (api), histórico (worker), tempo real (gateway) e processos. Os painéis de processo usam as métricas padrão do `prom-client`: `process_cpu_seconds_total`, `process_resident_memory_bytes`, `nodejs_heap_size_used_bytes` e `nodejs_eventloop_lag_p99_seconds`.
+- O JSON é gerado por `npm run dashboard:build` (`scripts/build-dashboard.mjs`). São 25 painéis no JSON (20 gráficos e 5 linhas de agrupamento; eram 21 antes da linha do k6), e as consultas ficam legíveis num arquivo só, em vez de espalhadas num JSON de quase 1.000 linhas.
+- As linhas do dashboard: gerador de carga (k6, desde a Fase 4, ver [ADR-019](ADR-019-load-testing-and-profiling.md)), ingestão (api), histórico (worker), tempo real (gateway) e processos. A linha do k6 filtra pela variável `testid`, que separa uma execução da outra. Os painéis de processo usam as métricas padrão do `prom-client`: `process_cpu_seconds_total`, `process_resident_memory_bytes`, `nodejs_heap_size_used_bytes` e `nodejs_eventloop_lag_p99_seconds`.
 - **Conferido:** cada consulta foi rodada no Prometheus com o simulador mandando cerca de 100 posições por segundo e um cliente WebSocket conectado, e todas devolveram dados. A exceção é "Rejeições por motivo", que só mostra os motivos com rejeição no período e fica com "nenhuma rejeição" quando não há. O Grafana carregou o dashboard na pasta "Rastreamento", e uma captura de tela num Chromium headless mostrou os 21 painéis com dados. Depois da troca dos buckets, o p50 da latência ponta a ponta passou a 5,3 ms nos mesmos dados.
 
 ## Consequências

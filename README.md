@@ -4,7 +4,7 @@ Microsserviço que recebe a posição GPS dos ônibus, guarda o histórico e ent
 
 É um projeto de estudo e portfólio. O objetivo não é só funcionar: cada decisão importante fica registrada num ADR e, sempre que possível, é medida.
 
-> **Status: Fase 3, observabilidade, simulador e mapa, aguardando aprovação.** Tudo sobe com `docker compose up`: os três papéis, o Prometheus, o Grafana com o dashboard e o mapa. O simulador manda posições de até 10.000 veículos sintéticos por ruas reais de Cuiabá e Brasília. Passam os 103 testes da suíte de caixa-preta, mais os de unidade, de integração e do aparato. Ainda não existem os testes de carga nem os experimentos, que entram nas Fases 4 e 5. O mapa foi conferido num Chromium headless, com captura de tela; ainda falta alguém abri-lo numa janela de navegador ([ADR-018](docs/adr/ADR-018-attendant-map.md)).
+> **Status: Fase 4, testes de carga e profiling, aguardando aprovação.** Tudo sobe com `docker compose up`: os três papéis, o Prometheus, o Grafana com o dashboard e o mapa. Os cinco cenários de k6 rodaram 3 vezes cada, mais 3 execuções com o worker derrubado no meio. Uma instância de cada papel aguenta a meta de 2.000 posições/s com p99 de 2,3 ms e quebra perto de 20.000 req/s. Duas metas não fecharam: o pico de volta do túnel passa do p95 de 50 ms, e a memória em 1 h saiu "não conclusiva" pela regra registrada antes. O resumo está em [Resultados da Fase 4](#resultados-da-fase-4).
 
 ## O problema
 
@@ -51,7 +51,7 @@ Cada linha resume uma decisão. O ADR correspondente traz o contexto, as opçõe
 | --- | --- | --- | --- |
 | 1 | NestJS 12 sobre Fastify, com WebSocket pela lib `ws` direto no servidor HTTP | Mantém a estrutura do boilerplate e troca o Express pelo Fastify, que é mais rápido e valida o corpo por JSON Schema. Em 2.000 req/s o framework não é o gargalo. O custo do Nest vai ser medido (E07). Sem o `WsAdapter`, o gateway controla o cliente lento pelo socket cru e recusa o upgrade com 401 ou 404 no envelope do contrato. Ao desligar, as conexões keep-alive são drenadas, para a api não esperar 72 s nem levar `SIGKILL` (Fase 2). | [ADR-001](docs/adr/ADR-001-nestjs-on-fastify.md) |
 | 2 | Redis Streams como fila, lida por dois consumer groups (`history` e `realtime`) | O Redis já é necessário para outras coisas. Confirmação por mensagem, reentrega e dead-letter bastam para 2.000 mensagens/s. Com dois grupos, o tempo real não espera o banco, e a entrada só sai da fila quando os dois confirmam. Kafka só quando houver replay ou retenção longa. | [ADR-002](docs/adr/ADR-002-redis-streams-queue.md) |
-| 3 | PostgreSQL 18 + PostGIS, na imagem `timescale/timescaledb-ha`, com `vehicle_id text`, sem FK, e números em `double precision` | É a imagem com PostGIS que roda nativa no Mac M4. A `postgis/postgis` só existe para Intel, rodaria emulada e distorceria as medições. O TimescaleDB vem junto e será comparado (E08). O id é texto no contrato, o cadastro não mora no banco, e o histórico devolve o número exato que recebeu. Medido: 141,5 bytes por posição. | [ADR-003](docs/adr/ADR-003-postgres-postgis-history.md) |
+| 3 | PostgreSQL 18 + PostGIS, na imagem `timescale/timescaledb-ha`, com `vehicle_id text`, sem FK, e números em `double precision` | É a imagem com PostGIS que roda nativa no Mac M4. A `postgis/postgis` só existe para Intel, rodaria emulada e distorceria as medições. O TimescaleDB vem junto e será comparado (E08). O id é texto no contrato, o cadastro não mora no banco, e o histórico devolve o número exato que recebeu. Medido: 141,5 bytes por posição numa cópia descartável, e de 152 a 179 com a ingestão de verdade e ids de 10 caracteres (Fase 4). | [ADR-003](docs/adr/ADR-003-postgres-postgis-history.md) |
 | 4 | WebSocket com Redis Pub/Sub por frota | O servidor empurra posições o tempo todo, e o cliente muda de assinatura no mesmo canal. O Pub/Sub permite vários gateways. Polling e SSE entram como alternativas medidas (E01). | [ADR-004](docs/adr/ADR-004-websocket-redis-pubsub.md) |
 | 5 | Um único código, com o papel escolhido por `ROLE` | Escalar e medir cada parte separadamente. Todo papel expõe `/health`, `/ready` e `/metrics`. | [ADR-005](docs/adr/ADR-005-single-codebase-roles.md) |
 | 6 | Deduplicação na entrada, com uma janela no Redis, mais chave única no banco | O 202 precisa informar as duplicatas sem consultar o Postgres. Guardar 24 h no Redis custaria cerca de 16 GB (medido), então a janela padrão é de 1 h, e o banco garante o resto. | [ADR-006](docs/adr/ADR-006-ingestion-idempotency.md) |
@@ -62,11 +62,12 @@ Cada linha resume uma decisão. O ADR correspondente traz o contexto, as opçõe
 | 11 | A última posição só anda para frente, e o offline é detectado num só lugar | Comparação e troca atômica no Redis: uma posição atrasada vai para o histórico, mas não volta o marcador no mapa. O "visto por último" é marcado na chegada, então nem a fila atrasada nem o banco fora geram offline falso. | [ADR-011](docs/adr/ADR-011-last-position-and-offline.md) |
 | 12 | O contrato fecha o que a especificação deixava aberto | Envelope de erro `{ error: { code, message } }`; JWT do atendente também nas consultas; histórico com `from` e `to` obrigatórios e cursor opaco; tipos estritos (sem coerção) e campos desconhecidos ignorados; nomes e padrões de configuração. Um teste de caixa-preta precisa disso tudo fixado. | [ADR-012](docs/adr/ADR-012-public-contract.md) |
 | 13 | Suíte de caixa-preta com Testcontainers, Toxiproxy e o serviço como processos reais | Dá para matar o worker, cortar ou atrasar o Postgres e o Redis e rodar dois gateways, sem reconstruir imagem a cada mudança e sem colidir com o que já roda na máquina. Os testes não importam nada de `src/`. | [ADR-013](docs/adr/ADR-013-blackbox-suite.md) |
-| 14 | `ioredis`, `pg`, `jose`, `zod`, `pino` e `prom-client`; constantes de tempo no código marcadas como não medidas | O `ioredis` falha na hora com o Redis fora e volta a assinar sozinho, conferido atrás do Toxiproxy. Cada timeout fixo no código tem o motivo escrito e espera a medição da Fase 4. | [ADR-014](docs/adr/ADR-014-libraries-and-runtime-constants.md) |
+| 14 | `ioredis`, `pg`, `jose`, `zod`, `pino` e `prom-client`; constantes de tempo no código marcadas como não medidas | O `ioredis` falha na hora com o Redis fora e volta a assinar sozinho, conferido atrás do Toxiproxy. Cada timeout fixo no código tem o motivo escrito. Os três que pesam sob carga foram medidos na Fase 4, com folga de pelo menos 9 vezes, e não mudaram. | [ADR-014](docs/adr/ADR-014-libraries-and-runtime-constants.md) |
 | 15 | `docker compose up` gera as credenciais locais na primeira subida, e as portas só abrem em `127.0.0.1` | Nenhum segredo no repositório, e o `up` funciona num clone limpo. As portas evitam a 3000, a 8080 e a 5432, já usadas na máquina. Na Fase 3, o mesmo script cria as 10 frotas sintéticas. | [ADR-015](docs/adr/ADR-015-local-environment.md) |
 | 16 | Cada métrica no papel que vê o fato, sem rótulo por veículo, com toda série começando em zero; a fila conta `pending + lag` por grupo; a latência ponta a ponta é observada uma vez por posição, no gateway | Rótulo por veículo criaria 10.000 séries. A soma `pending + lag` mostra qual grupo está parado, o que o `XLEN` e o `XPENDING` não mostram. Observar por cliente faria o histograma medir quantos assistem. Os buckets têm fronteira exata nas metas e foram refinados depois da primeira medição. O dashboard é gerado por script e provisionado. | [ADR-016](docs/adr/ADR-016-metrics-and-dashboard.md) |
 | 17 | Simulador em `simulator/`, TypeScript rodado direto pelo Node 26, por ruas reais do OpenStreetMap baixadas uma vez do OSRM; 10 frotas sintéticas de 1.000 veículos no cadastro local | O sistema de escala não tem coordenadas, e trajetos entre terminais quase não se mexem no mapa. O simulador fala com a api só por HTTP, como um aparelho, e não entra na imagem. 22 das 24 rotas passaram no filtro. | [ADR-017](docs/adr/ADR-017-simulator-routes-and-synthetic-fleets.md) |
 | 18 | Mapa em HTML, CSS e JavaScript puros, com Leaflet 1.9.4 servido localmente por um nginx próprio, e o token no fragmento da URL | O gateway só cuida do WebSocket. Sem CDN, a CSP exige `script-src 'self'`. O fragmento não vai para o log nem para o `Referer`. | [ADR-018](docs/adr/ADR-018-attendant-map.md) |
+| 19 | k6 2.4.0 num container do compose, com métricas para o Prometheus por OTLP; estado zerado antes de cada execução; 3 execuções por cenário, rodadas intercaladas, mediana; o runner confere o alvo do Prometheus depois de cada reset; profiling com `0x` dentro do container | Sem instalar nada no host, e o k6 fala com os papéis pela rede do compose. O remote write do k6 está obsoleto. Os percentis exatos vêm do resumo do k6 e dos histogramas do serviço, porque os buckets do k6 são largos demais. Uma execução teve o alvo do worker respondendo com as métricas da api, sem causa encontrada, e agora isso faz a execução falhar. O `clinic` não grava nada no Node 26. | [ADR-019](docs/adr/ADR-019-load-testing-and-profiling.md) |
 
 ## Onde o plano se afasta da especificação
 
@@ -115,6 +116,19 @@ Cada mudança está no ADR correspondente, marcado como "revisada na Fase 2".
 - **Mais um container:** o `map`, com nginx, em `127.0.0.1:3500` ([ADR-018](docs/adr/ADR-018-attendant-map.md)).
 - **Saída do gateway:** a fila de cada cliente passou a avisar o que envia e o que descarta, para as métricas do WebSocket. O comportamento do cliente lento não mudou, e os 7 testes dele continuam passando.
 
+## O que mudou na Fase 4 em relação ao plano
+
+- **k6 sem instalar nada:** ele roda num container do compose, no perfil `load`, em vez de `brew install k6`. Isso fecha a pergunta em aberto sobre o k6 ([ADR-019](docs/adr/ADR-019-load-testing-and-profiling.md)).
+- **Métricas do k6 por OTLP:** o Prometheus recebe as métricas do k6 pelo receptor OTLP, porque a saída por remote write está obsoleta no k6. O dashboard ganhou uma linha "Gerador de carga (k6)" e a variável `testid`, que separa uma execução da outra ([ADR-016](docs/adr/ADR-016-metrics-and-dashboard.md)).
+- **`0x` no lugar do `clinic`:** o `clinic` 13.0.0 sai sem gravar nada no Node 26. Os perfis vêm do `0x` rodando dentro do container, por uma imagem `profiler` e o `docker-compose.profile.yml` ([ADR-019](docs/adr/ADR-019-load-testing-and-profiling.md#profiling)).
+- **Event loop:** o número do painel nunca fica abaixo de cerca de 15 ms, por causa da resolução de 10 ms do monitor do Node. A meta de 100 ms foi avaliada sobre esse número, que fica acima do atraso real ([ADR-019](docs/adr/ADR-019-load-testing-and-profiling.md#event-loop-o-que-o-número-quer-dizer)).
+- **Critérios antes dos números:** o que conta como "memória estável" no soak e como "quebra" no breakpoint foi escrito em [docs/experiments/load-tests.md](docs/experiments/load-tests.md) antes da primeira execução medida.
+- **Sem limite de CPU por papel:** o plano da Fase 0 previa um limite no compose, e ele nunca foi aplicado. Os testes rodaram sem limite, e o [capacity.md](docs/capacity.md) e o [ADR-005](docs/adr/ADR-005-single-codebase-roles.md) foram corrigidos. O teto da api, perto de 0,9 núcleo, vem do event loop único do Node.
+- **Conferência do alvo do Prometheus:** no breakpoint r2 da bateria, o alvo do worker respondeu com as métricas da api por 6,5 min. A execução foi descartada e refeita. Agora o runner confere os alvos depois de cada reset e procura troca na janela de cada execução ([ADR-019](docs/adr/ADR-019-load-testing-and-profiling.md#conferência-do-alvo-raspado)).
+- **Parada do breakpoint:** a primeira versão parava aos 5.000 descartes acumulados, o que é só 0,3 s de tráfego a 18.000 req/s. Agora ela para quando a api passa 15 s com mais de 1% acima de 150 ms ou 30 s aceitando menos de 90% da rampa ([ADR-019](docs/adr/ADR-019-load-testing-and-profiling.md#breakpoint)).
+- **Patamares do `ingest-steady`:** cada patamar agora começa num veículo que o anterior não usou. Antes, a virada de patamar podia gerar uma duplicata de verdade, e gerou uma no r3 ([ADR-019](docs/adr/ADR-019-load-testing-and-profiling.md#regras-comuns)).
+- **Sem captura do Grafana no `ingest-spike`:** o pico dura 2 s, menos que a leitura de 5 s do Prometheus, e o painel do r3 mostraria uma fila de 12.500 entradas, quando a leitura direta viu 182.640.
+
 ## Como rodar
 
 Precisa de Docker (OrbStack ou Docker Desktop). O primeiro `up` demora pelo download: só a imagem do Postgres tem 3,9 GB.
@@ -148,6 +162,30 @@ npm run map:url
 - O simulador com `--fleets 10` não inclui as garagens. Para elas aparecerem também, rode um segundo simulador: `npm run simulate -- --vehicles 5 --fleet-ids GAR01,GAR02`.
 - Um veículo sem posição por 30 s fica cinza no mapa. Para ver isso: `npm run simulate -- --vehicles 300 --fleet-ids SIM01 --mode signal-loss --affected 0.2 --signal-loss-seconds 40`.
 - O dashboard fica em `http://127.0.0.1:3400/d/vehicle-tracking`. A latência ponta a ponta só aparece com algum mapa aberto, porque o gateway só observa as frotas que alguém assiste ([ADR-016](docs/adr/ADR-016-metrics-and-dashboard.md)).
+
+### Testes de carga
+
+Precisam do compose no ar, de Node 26 e de `npm ci`. O k6 não precisa ser instalado.
+
+```bash
+npm run load -- ingest-steady --label r1
+npm run load:report -- ingest-steady
+```
+
+- **Cenários:** `ingest-steady`, `ingest-spike`, `ws-fanout`, `soak` e `breakpoint`, em `load/`.
+  - Cada um aceita variáveis com `--env NOME=valor`. Exemplos: `--env STAGE_MINUTES=1` encurta os patamares; `--env MONITORS=50` reduz os monitores.
+  - O que cada cenário faz e por quê está no [ADR-019](docs/adr/ADR-019-load-testing-and-profiling.md#cenários).
+- **Antes de cada execução**, o runner apaga a tabela de posições, limpa o Redis e reinicia a api, o worker e o gateway. `--keep-state` pula isso.
+- **Resultado:** `docs/experiments/raw/<cenário>/<execução>.json`, com o ambiente, a reconciliação (aceitas no k6 = aceitas na api = linhas no Postgres), os números de cada trecho e o `docker stats`.
+- **Worker caindo no meio:**
+  - `--kill-worker-after 120` mata o worker com `SIGKILL` 120 s depois do início e o sobe de novo;
+  - `--restart-worker-after 200` faz um restart normal.
+- **Bateria inteira:** `npm run load:battery`. São 3 rodadas de tudo, perto de 7 h.
+- **Profiling:**
+  - `npm run load:profile -- ingest` perfila a api e o worker;
+  - `npm run load:profile -- ws` perfila o gateway;
+  - `npm run profile:summary -- <pasta>` resume um perfil em tabelas.
+- **No Grafana**, a linha "Gerador de carga (k6)" mostra o que o k6 manda. A variável `testid` escolhe a execução.
 
 ### Uma posição à mão
 
@@ -196,6 +234,28 @@ Por isso, o rastreamento mantém um cadastro próprio, com só o necessário:
 
 Os veículos sintéticos dos testes de carga seguem o mesmo formato. O sistema de escala não é alterado. Os detalhes e as opções de sincronização estão no [ADR-007](docs/adr/ADR-007-integration-with-trip-scheduling.md).
 
+## Resultados da Fase 4
+
+Mediana de 3 execuções, num Apple M4 Pro com o k6 na mesma máquina. Cada cenário, as três execuções e as limitações estão em [docs/experiments/load-tests.md](docs/experiments/load-tests.md), e os perfis de CPU em [docs/experiments/profiling.md](docs/experiments/profiling.md).
+
+| Meta (seção 4 da especificação) | Resultado | Passa? |
+| --- | --- | --- |
+| ≥ 2.000 posições/s | 2.000/s com 10.000 veículos, sem descarte nem recusa | sim |
+| Ingestão: p95 < 50 ms e p99 < 150 ms | regime: p95 de 1,36 ms e p99 de 2,34 ms. Pico de 5.000 veículos × 60 posições: p95 de 513 ms, mais cerca de 1 s para conectar, e até 101 requisições com a conexão resetada | regime sim, **pico não** |
+| Ponta a ponta: p95 < 1 s | p95 de 9 ms e p99 de 14 ms, medidos no cliente | sim |
+| ≥ 500 conexões WebSocket | 500 conexões e 100.000 mensagens/s, sem descarte | sim |
+| Event loop: p99 < 100 ms | cerca de 15 ms em regime, 23 ms no gateway com 500 monitores, de 62 a 86 ms na api durante o pico | sim |
+| Memória estável em 1 h | heap da api +11,9% numa execução e do gateway +10,8% noutra, contra o limite de 10%. O old space do V8, olhado depois, ficou estável | **não conclusivo** |
+| Nenhuma posição aceita perdida no restart do worker | 0 perdidas em 3 execuções com `SIGKILL` e `SIGTERM` | sim |
+
+- **Teto de uma instância:** quebra entre 19.950 e 20.700 req/s oferecidas, com a api em 0,9 núcleo e o event loop subindo. O worker e o Postgres seguiam com folga. O gargalo é o processo único da api.
+- **O pico de volta do túnel tem duas causas.** A fila de conexões do Node (511) transborda, e as 5.000 requisições esperam num só event loop. O que mudaria está em [load-tests.md](docs/experiments/load-tests.md#o-que-mudaria-nada-disso-foi-feito-nem-medido), e nada disso foi medido ainda.
+- **Nenhuma posição aceita se perdeu** nas 18 execuções válidas.
+
+![Grafana durante o ws-fanout: 500 monitores e 100.000 mensagens por segundo](docs/experiments/assets/grafana-ws-fanout.png)
+
+Mais capturas: [ingest-steady](docs/experiments/assets/grafana-ingest-steady.png), [soak](docs/experiments/assets/grafana-soak.png) e [breakpoint](docs/experiments/assets/grafana-breakpoint.png). Os flamegraphs do `0x` estão em [`docs/experiments/assets/`](docs/experiments/assets/).
+
 ## Capacidade em uma tabela
 
 Os números vêm de [docs/capacity.md](docs/capacity.md). Lá cada número está marcado como **medido** (com o comando que o produziu) ou **estimado** (com a conta e a fase em que será confirmado).
@@ -205,13 +265,15 @@ Os números vêm de [docs/capacity.md](docs/capacity.md). Lá cada número está
 | Posições por segundo | 2.000 | conta |
 | Posições por dia | 172,8 milhões | conta |
 | Uma posição em JSON | 100 bytes | medido |
-| Tráfego de entrada | cerca de 0,6 MB/s | estimado |
+| Tráfego de entrada | cerca de 0,68 MB/s, com 341 bytes por requisição | medido (Fase 4) |
 | Memória no Redis por posição na fila | 69 bytes | medido |
-| Memória no Redis por chave de deduplicação | 92 bytes | medido |
-| Histórico no Postgres | 141,5 bytes por posição, cerca de 24,5 GB por dia | medido (1 milhão de linhas) |
+| Memória no Redis por chave de deduplicação | 92 bytes isolada, 93 por posição aceita em regime | medido |
+| Histórico no Postgres | 152 a 179 bytes por posição sob carga, 169 no regime de 10.000 veículos, cerca de 29 GB por dia | medido (Fase 4; 141,5 numa cópia descartável) |
 | Última posição de 10.000 veículos no Redis | cerca de 2,3 MB | medido |
 | Uma mensagem WebSocket `position` | 165 bytes em média, mais 4 de cabeçalho | medido (Fase 3) |
-| Mensagens WebSocket, 500 mapas com uma frota cada | 100.000 por segundo, cerca de 17 MB/s | estimado |
+| Mensagens WebSocket, 500 mapas com uma frota cada | 100.000 por segundo, 16,4 MB/s | medido (Fase 4) |
+| CPU da api por requisição de ingestão | cerca de 75 µs a 2.000 req/s | medido (Fase 4) |
+| Teto de uma instância da api | cerca de 20.000 requisições/s | medido (Fase 4) |
 
 ## Plano por fases
 
@@ -220,8 +282,8 @@ Os números vêm de [docs/capacity.md](docs/capacity.md). Lá cada número está
 | 0 | ADRs, estimativa de capacidade e plano | concluída |
 | 1 | Contrato (`docs/openapi.yaml` e `docs/websocket-protocol.md`) e testes de caixa-preta falhando pelo motivo certo | concluída |
 | 2 | Implementação mínima até a suíte passar, com tudo subindo por `docker compose up` | concluída |
-| 3 | Observabilidade (métricas e dashboard do Grafana provisionado), simulador e mapa | concluída, aguardando aprovação |
-| 4 | Testes de carga com k6 e profiling | a fazer |
+| 3 | Observabilidade (métricas e dashboard do Grafana provisionado), simulador e mapa | concluída |
+| 4 | Testes de carga com k6 e profiling | concluída, aguardando aprovação |
 | 5 | Experimentos comparativos, de E01 a E08 | a fazer |
 | 6 | README final com números reais, `npm run demo` e rascunho do post | a fazer |
 
@@ -254,7 +316,7 @@ Precisa de Node 26 (`.nvmrc`) e de Docker (OrbStack ou Docker Desktop). O `DOCKE
 
 | Comando | O que roda |
 | --- | --- |
-| `npm test` | testes unitários de `src/` e de `simulator/`: o cliente lento no gateway e as métricas dele, a leitura da fila, a geometria das rotas, os modos do simulador e o filtro das rotas |
+| `npm test` | testes unitários de `src/`, de `simulator/`, de `scripts/` e de `load/`: o cliente lento no gateway e as métricas dele, a leitura da fila, a geometria das rotas, os modos do simulador, o filtro das rotas, o guarda e o ponto de quebra do breakpoint, a conferência do alvo do Prometheus e os índices dos patamares |
 | `npm run test:harness` | o aparato dos testes de caixa-preta, testado sozinho: assinador de JWT, proxy, processos e cliente WebSocket |
 | `npm run test:blackbox` | compila e roda a suíte de caixa-preta (`test/blackbox/`) contra os três papéis, com Postgres, Redis e Toxiproxy em containers, incluindo as métricas de cada papel |
 | `npm run test:integration` | compila e roda os testes de integração (`test/integration/`): a dead-letter do worker, com entradas inválidas postas direto na stream e o contador `tracking_dead_letter_total`, e o desligamento da api com uma requisição em andamento |
@@ -264,8 +326,9 @@ Cada arquivo da suíte sobe o próprio ambiente, com portas aleatórias, e derru
 ## Perguntas em aberto
 
 1. **Rota nova no sistema de escala.** Uma `GET /garages/{code}/vehicles` permitiria sincronizar o cadastro por API. Só entra se você autorizar mexer no projeto entregue.
-2. **k6.** Ele não está instalado. A Fase 4 precisa de `brew install k6`.
-3. **GitHub.** Os commits são locais. O repositório remoto só é criado quando você pedir, e com o nome e a visibilidade que você escolher.
+2. **GitHub.** Os commits são locais. O repositório remoto só é criado quando você pedir, e com o nome e a visibilidade que você escolher.
+3. **Soak de 4 h.** Com 1 h, o heap usado oscilou mais que o limite de 10%, e o resultado saiu não conclusivo. Um soak de 4 h, com dois heap snapshots da api, separaria um vazamento lento de ruído. São cerca de 4 h de máquina.
+4. **Fila de conexões maior.** Passar o `backlog` no `listen` da api e subir o `somaxconn` deve tirar os resets e a espera de 1 s no pico de volta do túnel. É uma mudança de código e de configuração, medida com o `ingest-spike` antes e depois. A outra metade do pico, a espera num só event loop, fica com o E03.
 
 ## Documentação
 
@@ -284,6 +347,10 @@ docs/
   websocket-protocol.md    contrato do WebSocket: mensagens, garantias, heartbeat e reconexão
   capacity.md              estimativa de capacidade, com números medidos e estimados
   adr/                     uma decisão por arquivo: contexto, opções, decisão e consequências
+  experiments/             testes de carga e profiling: método, critérios, resultados e flamegraphs
+    raw/                   um JSON por execução de carga; as descartadas em invalidated/, as leituras de diagnóstico em diag/ e o INFO commandstats do Redis em redis/
+    assets/                flamegraphs do 0x e capturas de tela
+load/                      cenários do k6 e as bibliotecas comuns deles
 simulator/                 simulador de veículos (TypeScript rodado direto pelo Node)
   routes/                  rotas em GeoJSON e os scripts que as baixaram do OSRM
 web/                       mapa dos atendentes: HTML, CSS, JavaScript e a configuração do nginx
@@ -291,13 +358,14 @@ test/
   blackbox/                suíte de caixa-preta, só por HTTP e WebSocket
   integration/             testes que precisam mexer por dentro: dead-letter e desligamento
   harness/                 testes do próprio aparato da suíte
-scripts/                   credenciais locais, token do atendente, endereço do mapa e gerador do dashboard
+scripts/                   credenciais locais, token do atendente, endereço do mapa, gerador do dashboard, runner e relatório da carga, profiling
 observability/             prometheus.yml, provisionamento do Grafana e o dashboard em JSON
-docker-compose.yml         a stack inteira
+docker-compose.yml         a stack inteira, e o k6 no perfil load
+docker-compose.profile.yml troca a imagem dos papéis pela do 0x, para o profiling
 .env.example               todas as variáveis de ambiente, com os padrões
 .local/                    credenciais geradas na primeira subida, fora do git
 ```
 
-Nas próximas fases entra `docs/experiments/`.
+Na Fase 5, os experimentos E01 a E08 entram em `docs/experiments/`.
 
 Os nomes no código ficam em inglês; a documentação fica em português.

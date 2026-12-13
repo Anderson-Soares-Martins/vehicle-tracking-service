@@ -34,6 +34,17 @@ export default defineConfig(
     },
   },
   {
+    files: ['load/**/*.js'],
+    languageOptions: {
+      sourceType: 'module',
+      globals: {
+        __ENV: 'readonly',
+        open: 'readonly',
+        console: 'readonly',
+      },
+    },
+  },
+  {
     files: ['test/**/*.ts'],
     rules: {
       'no-restricted-imports': [

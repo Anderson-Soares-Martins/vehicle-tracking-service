@@ -1,7 +1,7 @@
 # ADR-014: Bibliotecas de runtime e constantes ainda não medidas
 
 - **Status:** aceita
-- **Data:** 2026-12-11 (Fase 2)
+- **Data:** 2026-12-11 (Fase 2), revisada na Fase 4 com a medição de três constantes
 
 ## Contexto
 
@@ -23,20 +23,20 @@ A especificação pede para não inventar números. Por isso, cada constante aba
 
 ## Constantes no código
 
-Todas **não medidas**. A Fase 4 mede as que pesam sob carga, e as que mudarem viram variável de ambiente.
+Na Fase 2, todas eram **não medidas**. A Fase 4 mediu as três que pesam sob carga: o timeout de comando Redis, o timeout de consulta Postgres e a amostragem da fila. Os números estão em [Medido na Fase 4](#medido-na-fase-4). Nenhuma precisou mudar, então nenhuma virou variável de ambiente. As outras continuam não medidas.
 
 | Constante | Valor | Onde | Por quê |
 | --- | --- | --- | --- |
-| Timeout de comando Redis | 1 s | `src/infra/redis.ts` | Passar de 1 s indica Redis fora ou travado, e a api responde 503 em vez de segurar a requisição. A Fase 4 mede quanto um comando leva de fato. |
+| Timeout de comando Redis | 1 s | `src/infra/redis.ts` | Passar de 1 s indica Redis fora ou travado, e a api responde 503 em vez de segurar a requisição. **Medido:** o comando mais lento que o serviço manda levou 107 ms, e a média fica em microssegundos. |
 | Guarda da leitura bloqueante | 5 s | `src/infra/redis.ts` | Maior que o maior `BLOCK` usado (1 s), para só cortar uma conexão de fato perdida. |
 | Espera da reconexão Redis | 100 ms × tentativa, até 1 s | `src/infra/redis.ts` | Volta rápido de uma queda curta, sem martelar o Redis numa queda longa. |
 | Espera do `QUIT` ao desligar | 500 ms | `src/infra/redis.ts` | Com o Redis fora, o `QUIT` nunca responde. Depois disso a conexão é cortada. |
 | Pool do Postgres | 10 conexões | `src/infra/database/database.ts` | O padrão do `pg` (`node_modules/pg-pool/index.js`). O worker grava um lote por vez, e a api só usa o banco nas consultas de histórico. |
 | Timeout de conexão Postgres | 2 s | `src/infra/database/database.ts` | Com o banco fora, a consulta de histórico falha em 2 s com 503, e não no timeout do sistema operacional. |
-| Timeout de consulta Postgres | 10 s | `src/infra/database/database.ts` | Folga grande sobre um insert de 500 linhas, cujo tempo a Fase 4 mede. Serve para pegar um banco travado. |
+| Timeout de consulta Postgres | 10 s | `src/infra/database/database.ts` | Folga grande sobre um insert de 500 linhas. Serve para pegar um banco travado. **Medido:** p99 de 22 ms em regime, até 48 ms no ponto de quebra, e 490 ms na pior janela de 30 s da bateria. |
 | Conexão ociosa no pool | 30 s | `src/infra/database/database.ts` | Devolve conexões depois de um pico. |
 | Timeout de cada checagem do `/ready` | 1 s | `src/operations/readiness.ts` | O `/ready` responde em 1 s mesmo com uma dependência pendurada, abaixo do timeout comum de um balanceador. |
-| Amostragem do tamanho da fila | 1 s | `src/api/ingestion/queue-monitor.ts` | Ler o `XLEN` a cada requisição custaria uma ida ao Redis a mais em 2.000 req/s. Com 1 s, a fila pode passar do limite por até 1 s de ingestão, o que é pouco perto dos 7,2 milhões de entradas do limite. |
+| Amostragem do tamanho da fila | 1 s | `src/api/ingestion/queue-monitor.ts` | Ler o `XLEN` a cada requisição custaria uma ida ao Redis a mais em 2.000 req/s. Com 1 s, a fila pode passar do limite por até 1 s de ingestão, o que é pouco perto dos 7,2 milhões de entradas do limite. **Medido:** a maior fila vista foi de 200.940 entradas, no pico de volta do túnel. |
 | `Retry-After` do `queue_full` | 1 s | `src/api/ingestion/ingestion.service.ts` | Vem da amostragem: antes de 1 s, a api ainda não reavaliou a fila. |
 | Leitura do grupo `realtime` | `HISTORY_BATCH_SIZE` entradas, `BLOCK` de 1 s | `src/worker/realtime/realtime-consumer.ts` | Reaproveita o tamanho do lote do histórico, para os dois grupos andarem no mesmo passo. O `BLOCK` de 1 s só define quanto o laço demora a perceber o desligamento. |
 | Novas tentativas do worker | 100, 200, 500 ms, 1, 2 e 5 s | `src/worker/background-task.ts` | Volta rápido de uma falha curta e, numa queda longa, tenta a cada 5 s. |
@@ -46,6 +46,22 @@ Todas **não medidas**. A Fase 4 mede as que pesam sob carga, e as que mudarem v
 | Espera do gateway ao desligar | 1 s | `src/gateway/stream-server.ts` | Tempo para o fechamento com 1001 chegar ao cliente antes de cortar a conexão. |
 | Mensagem do cliente no WS | 4 KiB | `src/gateway/stream-server.ts` | Já fixado no [protocolo](../websocket-protocol.md). Uma assinatura de 50 frotas com ids de 64 caracteres, o máximo, tem cerca de 3,4 KiB. |
 | Corpo HTTP fora da ingestão | 64 KiB | `src/main.ts` | Nenhuma outra rota recebe corpo. É o mesmo limite padrão da ingestão. |
+
+## Medido na Fase 4
+
+Os números vêm dos testes de carga ([docs/experiments/load-tests.md](../experiments/load-tests.md)).
+
+| Constante | Valor | Medido | Folga |
+| --- | --- | --- | --- |
+| Timeout de comando Redis | 1 s | Média de execução no Redis por chamada: `EVALSHA` 7,08 µs, `XREADGROUP` 4,93 µs, `XACKDEL` 3,99 µs, `SET` 1,64 µs, `HMGET` 0,78 µs. Entre os comandos que o serviço manda, o mais lento no slowlog levou 106,6 ms (`EVALSHA`), seguido de 103,7 ms (`SET`). O `FLUSHALL`, que chegou a 569 ms, é o reset do runner, não do serviço. A requisição de ingestão inteira, com as duas idas ao Redis, teve p99 de 2,25 ms na api | cerca de 9 vezes sobre o pior comando, e mais de 100.000 vezes sobre a média |
+| Timeout de consulta Postgres | 10 s | INSERT em lote: p99 de 22,4 ms no trecho de 10.000 veículos (lote médio de 416 posições), e até 48 ms no ponto de quebra, perto de 20.000 posições/s. A pior janela de 30 s da bateria inteira teve p99 de 490 ms, no soak r1, por volta das 17:29 UTC, e não foi investigada | cerca de 20 vezes sobre a pior janela, e mais de 200 vezes sobre o p99 dos trechos |
+| Amostragem do tamanho da fila | 1 s | a maior fila foi de 200.940 entradas, no pico de volta do túnel. A maior entrada vista foi de cerca de 150.000 posições/s, nesse pico | 1 s dessa entrada é cerca de 2% do limite de 7,2 milhões |
+
+Como ler:
+
+- **Redis.** Os tempos são do `INFO commandstats` acumulado desde a subida do Redis, que inclui a bateria inteira, as execuções refeitas e os resets do runner ([`raw/redis/`](../experiments/raw/redis/commandstats-after-battery.txt)). Eles contam só a execução dentro do Redis, sem a ida e a volta pela rede. A ida e a volta está dentro do p99 da requisição na api.
+- **Falhas registradas.** O `INFO` também registra 1.948 `EVALSHA` com falha e 1.948 `EVAL`. Isso combina com o ioredis reenviando o script quando o Redis não o conhece (`NOSCRIPT`), mas não foi investigado.
+- **Pool do Postgres.** As 10 conexões não foram medidas: o worker grava um lote por vez, e nenhum teste de carga exercita as consultas de histórico.
 
 ## Consequências
 

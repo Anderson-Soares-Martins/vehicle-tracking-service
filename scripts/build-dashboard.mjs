@@ -38,6 +38,22 @@ function nextLine() {
   y += 8;
 }
 
+const k6Run = 'testid=~"$testid"';
+row('Gerador de carga (k6)');
+timeseries('k6: requisições de ingestão por segundo', 'Requisições que o k6 completou, por cenário, e as que voltaram com status diferente de 202. Os percentis do k6 não aparecem aqui: os buckets dele começam em 5 ms, acima da latência medida. Os percentis do cliente estão no resumo de cada execução.', 'reqps', [
+  { expr: `sum by (scenario) (rate(http_reqs_total{${k6Run},name="POST /v1/positions"}[${rate}]))`, legendFormat: '{{scenario}}' },
+  { expr: `sum(rate(http_reqs_total{${k6Run},name="POST /v1/positions",expected_response="false"}[${rate}]))`, legendFormat: 'falhas' },
+], 0);
+timeseries('k6: VUs e iterações descartadas', 'Iterações descartadas são as que o executor de taxa de chegada não conseguiu começar a tempo: o serviço demorou ou o k6 ficou sem CPU.', 'short', [
+  { expr: `sum(vus{${k6Run}})`, legendFormat: 'VUs' },
+  { expr: `sum(rate(dropped_iterations_total{${k6Run}}[${rate}]))`, legendFormat: 'descartadas/s' },
+], 8);
+timeseries('k6: posições aceitas e recebidas pelos monitores', 'Aceitas: soma do campo accepted das respostas 202. Recebidas: mensagens position que chegaram aos monitores WebSocket do k6.', 'short', [
+  { expr: `sum(rate(positions_accepted_total{${k6Run}}[${rate}]))`, legendFormat: 'aceitas/s' },
+  { expr: `sum(rate(ws_positions_received_total{${k6Run}}[${rate}]))`, legendFormat: 'recebidas pelos monitores/s' },
+], 16);
+nextLine();
+
 row('Ingestão (api)');
 timeseries('Posições recebidas por segundo', 'Posições avaliadas nos lotes respondidos com 202, por resultado.', 'short', [
   { expr: `sum by (status) (rate(tracking_positions_received_total[${rate}]))`, legendFormat: '{{status}}' },
@@ -94,7 +110,7 @@ timeseries('Memória por papel', 'RSS do processo e heap usado do V8.', 'bytes',
   { expr: 'sum by (role) (process_resident_memory_bytes)', legendFormat: 'rss {{role}}' },
   { expr: 'sum by (role) (nodejs_heap_size_used_bytes)', legendFormat: 'heap {{role}}' },
 ], 8);
-timeseries('Atraso do event loop (p99)', 'Medido pelo prom-client com monitorEventLoopDelay.', 's', [
+timeseries('Atraso do event loop (p99)', 'p99 de cada coleta de 5 s, medido pelo prom-client com monitorEventLoopDelay. A resolução de 10 ms entra no número: parado, o container marca cerca de 15 ms.', 's', [
   { expr: 'max by (role) (nodejs_eventloop_lag_p99_seconds)', legendFormat: '{{role}}' },
 ], 16);
 nextLine();
@@ -108,6 +124,23 @@ const dashboard = {
   refresh: '5s',
   schemaVersion: 41,
   time: { from: 'now-15m', to: 'now' },
+  templating: {
+    list: [
+      {
+        name: 'testid',
+        label: 'Execução do k6',
+        type: 'query',
+        datasource,
+        query: { query: 'label_values(vus, testid)', refId: 'testid' },
+        definition: 'label_values(vus, testid)',
+        includeAll: true,
+        allValue: '.*',
+        current: { text: 'All', value: '$__all' },
+        refresh: 2,
+        sort: 2,
+      },
+    ],
+  },
   panels,
 };
 

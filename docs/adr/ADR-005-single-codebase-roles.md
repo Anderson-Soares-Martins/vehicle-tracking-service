@@ -1,7 +1,7 @@
 # ADR-005: Um único código, com o papel escolhido por `ROLE`
 
 - **Status:** aceita
-- **Data:** 2026-12-11
+- **Data:** 2026-12-11, revisada na Fase 4 (sem limite de CPU por papel)
 
 ## Contexto
 
@@ -44,7 +44,7 @@ A especificação pede duas coisas ao mesmo tempo: que a ingestão continue acei
 
 ## Consequências
 
-- O `docker-compose.yml` sobe a mesma imagem três vezes, com `ROLE` diferente e um limite de CPU por serviço. O E03 aumenta as réplicas de `api` e `gateway`.
+- O `docker-compose.yml` sobe a mesma imagem três vezes, com `ROLE` diferente. O plano previa um limite de CPU por serviço, mas ele não foi aplicado: na Fase 4, o `docker inspect` mostra `NanoCpus` 0 e `CpuQuota` 0 nos três papéis, e os testes de carga rodaram sem limite. No teste de quebra, a api parou perto de 0,9 núcleo, pelo event loop único do Node, não por limite do Docker. O E03 aumenta as réplicas de `api` e `gateway` e decide se precisa de limite.
 - As métricas levam o rótulo `role`, para o dashboard separar CPU, memória e event loop por papel.
 - O desligamento gracioso depende do papel:
   - a api para de aceitar e termina as requisições em andamento;

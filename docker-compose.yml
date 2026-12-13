@@ -127,6 +127,10 @@ services:
   prometheus:
     image: prom/prometheus:v3.9.1
     restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --web.enable-otlp-receiver
     volumes:
       - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus-data:/prometheus
@@ -148,6 +152,29 @@ services:
       - 127.0.0.1:${GRAFANA_PORT:-3400}:3000
     depends_on:
       - prometheus
+
+  k6:
+    image: grafana/k6:2.4.0
+    profiles: [load]
+    environment:
+      K6_NO_USAGE_REPORT: "true"
+      K6_SYSTEM_TAGS: proto,subproto,status,method,name,group,check,error,error_code,tls_version,scenario,service,expected_response
+      K6_OUT: opentelemetry
+      K6_OTEL_SERVICE_NAME: k6
+      K6_OTEL_EXPORTER_PROTOCOL: http/protobuf
+      K6_OTEL_HTTP_EXPORTER_INSECURE: "true"
+      K6_OTEL_HTTP_EXPORTER_ENDPOINT: prometheus:9090
+      K6_OTEL_HTTP_EXPORTER_URL_PATH: /api/v1/otlp/v1/metrics
+      K6_OTEL_FLUSH_INTERVAL: 5s
+      K6_OTEL_EXPORT_INTERVAL: 5s
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+    volumes:
+      - ./load:/load:ro
+      - ./.local:/local:ro
+      - ./.local/experiments:/results
 
 volumes:
   postgres-data:

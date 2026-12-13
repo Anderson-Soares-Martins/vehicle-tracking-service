@@ -1,0 +1,16 @@
+Contadores de TCP da api (/proc/net/netstat, linha TcpExt), lidos antes e logo depois de um ingest-spike de diagnóstico, em 2026-12-13.
+O ingest-spike rodou com --keep-state, sem restart, logo depois do breakpoint r2 refeito (08:08 a 08:14 UTC). O valor de "antes" é o que o breakpoint r2 deixou desde o último restart da api.
+
+Comando:
+tcp() { docker compose -p vehicle-tracking exec -T api cat /proc/net/netstat | awk '/^TcpExt:/{ if (!h) { split($0,n); h=1 } else { split($0,v); for (i=2;i<=NF;i++) if (n[i] ~ /^(ListenOverflows|ListenDrops|TCPReqQFullDrop|TCPReqQFullDoCookies|SyncookiesSent|SyncookiesRecv|SyncookiesFailed|TCPAbortOnData|TCPBacklogDrop)$/) printf "%s=%s ", n[i], v[i]; print "" } }'; }
+echo "before: $(tcp)"; node scripts/load-run.mjs ingest-spike --label diag --keep-state --results-dir .local/experiments/diag; echo "after:  $(tcp)"
+
+Saída:
+before: SyncookiesSent=0 SyncookiesRecv=0 SyncookiesFailed=0 ListenOverflows=4884 ListenDrops=4884 TCPAbortOnData=0 TCPBacklogDrop=0 TCPReqQFullDoCookies=0 TCPReqQFullDrop=0
+after:  SyncookiesSent=0 SyncookiesRecv=0 SyncookiesFailed=0 ListenOverflows=9531 ListenDrops=9531 TCPAbortOnData=0 TCPBacklogDrop=0 TCPReqQFullDoCookies=0 TCPReqQFullDrop=0
+2026-12-13T08:15:44.178Z reconciliation: k6 299564 | api 299564 | rows 299564 | lost 0 | failed thresholds 3
+
+Limites lidos dentro do container da api, em 2026-12-13:
+/proc/sys/net/core/somaxconn = 4096
+/proc/sys/net/ipv4/tcp_max_syn_backlog = 1024
+O servidor da api chama listen sem backlog (src/main.ts), então vale o padrão do Node, 511.

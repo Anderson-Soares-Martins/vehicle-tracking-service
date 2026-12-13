@@ -1,0 +1,12 @@
+1 | before: api=192.168.156.6 worker=192.168.156.8 gateway=192.168.156.2 | after: api=192.168.156.6 worker=192.168.156.8 gateway=192.168.156.2 | scrape: api→api gateway→gateway worker→worker
+2 | before: api=192.168.156.6 worker=192.168.156.8 gateway=192.168.156.2 | after: api=192.168.156.6 worker=192.168.156.8 gateway=192.168.156.2 | scrape: api→api gateway→gateway worker→worker
+3 | before: api=192.168.156.6 worker=192.168.156.8 gateway=192.168.156.2 | after: api=192.168.156.6 worker=192.168.156.8 gateway=192.168.156.2 | scrape: api→api gateway→gateway worker→worker
+4 | before: api=192.168.156.6 worker=192.168.156.8 gateway=192.168.156.2 | after: api=192.168.156.6 worker=192.168.156.8 gateway=192.168.156.2 | scrape: api→api gateway→gateway worker→worker
+5 | before: api=192.168.156.6 worker=192.168.156.8 gateway=192.168.156.2 | after: api=192.168.156.6 worker=192.168.156.8 gateway=192.168.156.2 | scrape: api→api gateway→gateway worker→worker
+6 | before: api=192.168.156.6 worker=192.168.156.8 gateway=192.168.156.2 | after: api=192.168.156.2 worker=192.168.156.8 gateway=192.168.156.6 | scrape: api→api gateway→gateway worker→worker
+7 | before: api=192.168.156.2 worker=192.168.156.8 gateway=192.168.156.6 | after: api=192.168.156.6 worker=192.168.156.8 gateway=192.168.156.2 | scrape: api→api gateway→gateway worker→worker
+8 | before: api=192.168.156.6 worker=192.168.156.8 gateway=192.168.156.2 | after: api=192.168.156.6 worker=192.168.156.8 gateway=192.168.156.2 | scrape: api→api gateway→gateway worker→worker
+9 | before: api=192.168.156.6 worker=192.168.156.8 gateway=192.168.156.2 | after: api=192.168.156.6 worker=192.168.156.8 gateway=192.168.156.2 | scrape: api→api gateway→gateway worker→worker
+10 | before: api=192.168.156.6 worker=192.168.156.8 gateway=192.168.156.2 | after: api=192.168.156.6 worker=192.168.156.8 gateway=192.168.156.2 | scrape: api→api gateway→gateway worker→worker
+11 | before: api=192.168.156.6 worker=192.168.156.8 gateway=192.168.156.2 | after: api=192.168.156.2 worker=192.168.156.8 gateway=192.168.156.6 | scrape: api→api gateway→gateway worker→worker
+12 | before: api=192.168.156.2 worker=192.168.156.8 gateway=192.168.156.6 | after: api=192.168.156.6 worker=192.168.156.8 gateway=192.168.156.2 | scrape: api→api gateway→gateway worker→worker

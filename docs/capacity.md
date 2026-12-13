@@ -18,7 +18,7 @@ Medido em 2026-12-11.
 | Redis | 8.12.2 (`redis:8-alpine`, arm64) |
 | PostgreSQL | 18.7, com PostGIS 3.7.0 e TimescaleDB 2.32.3 (`timescale/timescaledb-ha:pg18`, arm64) |
 
-O k6 vai rodar na mesma máquina que o sistema medido e disputar CPU com ele. Por isso, cada papel (`api`, `worker`, `gateway`) terá um limite de CPU no `docker-compose.yml`. Sem esse limite, o E03 (uma instância × N instâncias) não teria como ser interpretado.
+O k6 roda na mesma máquina que o sistema medido e disputa CPU com ele. O plano da Fase 0 previa um limite de CPU por papel no `docker-compose.yml`, mas ele não foi aplicado: na Fase 4, o `docker inspect` mostra `NanoCpus` 0 e `CpuQuota` 0 na api, no worker e no gateway. Os testes de carga rodaram com cada papel podendo usar a VM inteira, e cada resultado traz a CPU do k6 e dos outros containers ao lado. Se o E03 (uma instância × N instâncias) precisar de limite para ser interpretado, ele entra no próprio experimento, na Fase 5.
 
 ## Premissas
 
@@ -77,15 +77,20 @@ console.log({ position: Buffer.byteLength(JSON.stringify(p)), body1: b1, body60:
 '
 ```
 
-## 3. Rede na ingestão (estimado; confirmar na Fase 4)
+## 3. Rede na ingestão (estimado na Fase 0, medido na Fase 4)
 
 Os valores são no nível do HTTP, sem contar TCP e IP.
 
-| Item | Conta | Valor |
-| --- | --- | --- |
-| Entrada | 2.000 × (173 + 140) bytes | **≈ 0,63 MB/s** |
-| Saída (respostas 202) | 2.000 × 220 bytes | **≈ 0,44 MB/s** |
-| Volume do pico de "volta do túnel" | 5.000 × 6.099 bytes | **≈ 30,5 MB** |
+| Item | Conta (Fase 0) | Estimado | Medido na Fase 4 |
+| --- | --- | --- | --- |
+| Requisição com 1 posição | 173 + 140 bytes | 313 bytes | 341 bytes |
+| Entrada | 2.000 × 313 bytes | **≈ 0,63 MB/s** | **≈ 0,68 MB/s** (2.000 × 341) |
+| Resposta 202 | | 220 bytes | 220 bytes |
+| Saída (respostas 202) | 2.000 × 220 bytes | **≈ 0,44 MB/s** | **≈ 0,44 MB/s** |
+| Requisição com 60 posições | 173 + 6.099 bytes | 6.272 bytes | cerca de 6.500 bytes |
+| Volume do pico de "volta do túnel" | 5.000 × 6.099 bytes | **≈ 30,5 MB** | **≈ 32,5 MB** |
+
+O medido sai do `data_sent` e do `data_received` do k6, divididos pelo número de requisições: 1.920.003 requisições no `ingest-steady` r1 e 5.012 no `ingest-spike` r3, contando as do `setup`. A requisição medida é maior porque os ids são maiores (`SIM01-0001`, contra `bus-00001`) e o k6 manda o próprio `User-Agent`.
 
 A rede não é o limite na ingestão. O custo está em CPU por requisição e em operações no Redis.
 
@@ -109,6 +114,23 @@ Duas consequências:
 - **Fila.** A fila absorve cerca de 1 h de Postgres fora do ar, em carga máxima, com uns 500 MB. Esse será o limite padrão: acima dele a api responde 503, em vez de aceitar o que não conseguiria guardar ([ADR-002](adr/ADR-002-redis-streams-queue.md)).
 
 A última posição de 10.000 veículos é pequena perto disso: cerca de 2,3 MB, medido na Fase 2 (seção 4.1).
+
+**Medido na Fase 4, com o serviço inteiro.** O Redis começa cada execução com 5,8 MiB, depois do `FLUSHALL` e da carga do cadastro. O crescimento até o fim, dividido pelas posições aceitas, deu:
+
+| Cenário | Posições aceitas | Redis no fim | Por posição aceita |
+| --- | --- | --- | --- |
+| ingest-steady | 1,92 milhão | 176 MiB | 93 bytes |
+| soak | 3,6 milhões | 326 MiB | 93 bytes |
+| ws-fanout | 1,32 milhão | 130 MiB | 98 bytes |
+| ingest-spike | 0,3 milhão | 34 MiB | 99 bytes |
+| restart do worker | 0,6 milhão | 64 MiB | 101 bytes |
+| breakpoint | 4,55 a 4,67 milhões | 484 a 492 MiB | 109 a 110 bytes |
+
+Na fila vazia, o que sobra é a chave de deduplicação, que vive 1 h. O valor de 93 bytes bate com os 92 medidos por chave isolada.
+
+A diferença nos outros cenários tem uma explicação provável, não conferida: a tabela de chaves do Redis cresce em potências de 2. O espaço reservado por chave muda conforme o número de chaves fica logo acima ou logo abaixo de uma dessas potências. Com 4,5 milhões de chaves, por exemplo, a tabela já tem lugar para 8,4 milhões.
+
+Para a conta da janela de 1 h, 93 bytes por chave em regime continua valendo: 2.000 × 3.600 × 93 ≈ 670 MB.
 
 Comando usado (Redis 8.12.2 num container descartável; 200.000 itens de cada tipo):
 
@@ -210,12 +232,29 @@ DROP TABLE capacity_probe;
 SQL
 ```
 
+**Medido na Fase 4, com a ingestão de verdade.** O crescimento de `pg_total_relation_size` dividido pelas linhas gravadas em cada execução:
+
+| Cenário | Linhas | Bytes por linha |
+| --- | --- | --- |
+| restart do worker | 0,6 milhão | 152 |
+| ingest-steady | 1,92 milhão | 169 |
+| ws-fanout | 1,32 milhão | 171 |
+| ingest-spike | 0,3 milhão | 173 a 174 |
+| breakpoint | 4,55 a 4,67 milhões | 174 a 179 |
+| soak | 3,6 milhões | 178 |
+
+É mais que os 141,5 bytes da cópia descartável, e varia com a duração e o número de veículos de cada execução.
+
+- **Por que é maior (provável, não conferido).** Os ids têm 10 caracteres (`SIM01-0001`), contra 5 na medição da Fase 2, e o índice recebe as linhas na ordem em que chegam.
+- **Por que varia.** No `ingest-steady`, no restart do worker e no soak, as três execuções ficam a até 0,1 byte uma da outra (168,9; 151,5; 177,9 a 178), e no `ws-fanout` a até 0,5. Nesses cenários, a diferença é do cenário, não ruído. No pico, as três vão de 172,9 a 174,2, e no breakpoint, de 174,1 a 178,8. A causa não foi investigada. O valor também não acompanha o número de linhas: o pico, com 0,3 milhão, fica acima do restart do worker, com 0,6 milhão.
+- **Por dia, a 2.000 posições/s:** 172,8 milhões × 152 a 179 bytes, cerca de **26 a 31 GB**. No regime de 10.000 veículos (169 bytes), cerca de 29 GB.
+
 Duas consequências:
 
 - **Retenção, particionamento e compressão.** Num sistema real, o histórico precisa de partição por dia e de uma política de retenção, e a compressão do TimescaleDB é candidata. O E08 mede quanto ela economiza, em vez de supor.
 - **Índice espacial.** Nenhuma consulta pedida filtra por região, então não haverá índice espacial no histórico. O único índice é o da chave primária, que também atende a consulta por veículo e período.
 
-## 6. WebSocket (estimado; depende do que cada mapa assina)
+## 6. WebSocket (estimado; depende do que cada mapa assina; medido na Fase 4 com 1 frota por mapa)
 
 O número de mensagens depende inteiramente de quantas frotas cada mapa assina. As contas abaixo usam a premissa de 1 frota por mapa.
 
@@ -226,6 +265,7 @@ O número de mensagens depende inteiramente de quantas frotas cada mapa assina. 
 | Mensagens enviadas pelos gateways | 500 mapas × 200 | **100.000 por segundo** |
 | Bytes enviados pelos gateways | 100.000 × 162 bytes | **≈ 16,2 MB/s (130 Mbit/s)**; com o tamanho medido na Fase 3 (169 bytes com o cabeçalho), ≈ 16,9 MB/s |
 | Se cada mapa recebesse todas as frotas | 500 × 2.000 | 1.000.000 mensagens/s, ≈ 162 MB/s |
+| **Medido no ws-fanout** (500 monitores, 1 frota cada, mediana de 3) | `tracking_ws_messages_sent_total` e `tracking_ws_bytes_sent_total` | **100.000 mensagens/s e 16,4 MB/s**, cerca de 164 bytes por mensagem |
 | Publicações no Redis Pub/Sub | uma por posição que avança a última posição | até 2.000 por segundo |
 | Mensagens recebidas do Pub/Sub, pior caso | 2.000 × N gateways | 2.000 × N por segundo |
 
@@ -244,14 +284,28 @@ Três consequências:
 - **Agrupamento.** Juntar as posições de uma frota num envio a cada intervalo curto reduz o número de mensagens sem mudar muito os bytes. Fica como alternativa a medir, não como padrão.
 - **Cliente lento.** Mantém só a posição mais recente de cada veículo para aquele cliente, e os descartes são contados em métrica ([ADR-004](adr/ADR-004-websocket-redis-pubsub.md)).
 
-## 7. CPU e event loop (estimado; medir na Fase 4)
+## 7. CPU e event loop (estimado na Fase 0, medido na Fase 4)
 
-- **Orçamento por requisição.** Uma instância da api com 2.000 requisições por segundo tem 0,5 ms de CPU por requisição, se usar 100% de um núcleo. Nesse tempo cabem o parse do JSON, a validação, a consulta do token e uma ida ao Redis em pipeline. Se não couber, a api escala horizontalmente (E03).
-- **Event loop.** A meta é p99 abaixo de 100 ms sob carga. Lotes de 500 posições são o caso de risco, porque validam e serializam 500 itens numa só passagem pelo event loop.
+- **Orçamento por requisição (estimado).** Uma instância da api com 2.000 requisições por segundo tem 0,5 ms de CPU por requisição, se usar 100% de um núcleo. Nesse tempo cabem o parse do JSON, a validação, a consulta do token e uma ida ao Redis em pipeline. Se não couber, a api escala horizontalmente (E03).
+- **Event loop (estimado).** A meta é p99 abaixo de 100 ms sob carga. Lotes de 500 posições são o caso de risco, porque validam e serializam 500 itens numa só passagem pelo event loop.
+
+**Medido na Fase 4** (CPU média do processo dividida pela taxa, mediana de 3 execuções):
+
+| Papel | Carga | CPU | Por unidade |
+| --- | --- | --- | --- |
+| api | 2.000 requisições/s, 1 posição cada (`ingest-steady`, 10.000 veículos) | 0,15 núcleo | cerca de 75 µs por requisição |
+| api | cerca de 20.000 requisições/s (breakpoint, no ponto de quebra) | 0,90 núcleo | cerca de 45 µs por requisição |
+| worker | 2.000 posições/s (`ingest-steady`, 10.000 veículos) | 0,14 núcleo | cerca de 70 µs por posição |
+| gateway | 100.000 mensagens/s (`ws-fanout`) | 0,73 núcleo | cerca de 7,3 µs por mensagem |
+
+- **A api gasta perto de 1/7 do orçamento de 0,5 ms.** O teto de uma instância ficou perto de 20.000 requisições/s, com 0,9 núcleo, cerca de 10 vezes a meta.
+- **O custo por requisição cai com a carga**, provavelmente porque mais trabalho cabe em cada volta do event loop.
+- **Event loop.** O pior p99 de 5 s em regime ficou em cerca de 15 ms, o piso da medição. O lote de 60 posições no pico de volta do túnel levou a api a até 86 ms.
+- Os detalhes estão em [docs/experiments/load-tests.md](experiments/load-tests.md).
 
 ## O que muda estas contas
 
 - Lotes maiores reduzem as requisições, mas não as posições.
 - Mais frotas por mapa multiplicam as mensagens WebSocket.
 - Identificadores maiores aumentam as mensagens e o Redis.
-- Uma janela de deduplicação maior aumenta o Redis linearmente: 92 bytes × 2.000 por segundo × duração da janela.
+- Uma janela de deduplicação maior aumenta o Redis linearmente: 92 a 93 bytes × 2.000 por segundo × duração da janela.

@@ -17,7 +17,13 @@
     "test:blackbox": "npm run build && vitest run --project blackbox",
     "test:integration": "npm run build && vitest run --project integration",
     "test:harness": "npm run build && vitest run --project harness",
-    "dashboard:build": "node scripts/build-dashboard.mjs"
+    "dashboard:build": "node scripts/build-dashboard.mjs",
+    "load": "node scripts/load-run.mjs",
+    "load:battery": "scripts/load-battery.sh",
+    "load:profile": "scripts/load-profile.sh",
+    "load:report": "node scripts/load-report.mjs",
+    "load:tokens": "node scripts/load-tokens.mjs",
+    "profile:summary": "node scripts/profile-summary.mjs"
   },
   "dependencies": {
     "@nestjs/common": "^12.6.3",
@@ -43,6 +49,7 @@
     "@types/node": "^26.6.11",
     "@types/pg": "^8.23.1",
     "@types/ws": "^8.18.2",
+    "0x": "6.0.0",
     "eslint": "^10.16.0",
     "leaflet": "1.9.4",
     "testcontainers": "^12.2.2",
