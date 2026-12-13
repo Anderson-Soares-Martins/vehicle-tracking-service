@@ -1,0 +1,6 @@
+services:
+  api:
+    image: vehicle-tracking-service:experiments
+    build: !reset null
+    pull_policy: never
+    command: ["node", "--enable-source-maps", "dist-experiments/experiments/e07/fastify-main.js"]

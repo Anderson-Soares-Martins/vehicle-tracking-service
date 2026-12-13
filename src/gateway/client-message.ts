@@ -21,3 +21,11 @@ export function parseClientMessage(text: string): ClientMessage | undefined {
     return undefined;
   }
 }
+
+export function parseFleetIdList(commaSeparated: unknown): string[] | undefined {
+  if (typeof commaSeparated !== 'string') {
+    return undefined;
+  }
+  const parsed = fleetIds.safeParse(commaSeparated.split(','));
+  return parsed.success ? parsed.data : undefined;
+}

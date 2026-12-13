@@ -1,0 +1,471 @@
+{
+  "runId": "ingest-steady-nest-fastify-r1-20261213T173926",
+  "scenario": "ingest-steady",
+  "label": "nest-fastify-r1",
+  "env": [
+    "VEHICLE_STAGES=10000",
+    "INTERVAL_SECONDS=1",
+    "STAGE_MINUTES=3"
+  ],
+  "serviceEnv": {},
+  "composeFiles": [
+    "load/e07/nest-fastify.compose.yml"
+  ],
+  "replicas": {
+    "api": 1,
+    "gateway": 1
+  },
+  "keepState": false,
+  "startedAt": "2026-12-13T17:39:45.211Z",
+  "testStartedAt": "2026-12-13T17:39:45.956Z",
+  "k6EndedAt": "2026-12-13T17:42:47.323Z",
+  "finishedAt": "2026-12-13T17:42:55.370Z",
+  "k6ExitCode": 99,
+  "preDrain": {
+    "drained": true,
+    "seconds": 0.119
+  },
+  "postDrain": {
+    "drained": true,
+    "seconds": 0.127
+  },
+  "events": [],
+  "environment": {
+    "host": {
+      "cpu": "Apple M4 Pro",
+      "logicalCores": 12,
+      "performanceCores": 8,
+      "efficiencyCores": 4,
+      "memoryBytes": 25769803776,
+      "os": "macOS 26.5.2 (25F84)"
+    },
+    "docker": {
+      "serverVersion": "29.8.2",
+      "operatingSystem": "OrbStack",
+      "kernel": "7.2.12-orbstack-00394-gbecdd6130068",
+      "cpus": 12,
+      "memoryBytes": 12599218176,
+      "runningContainers": 31
+    },
+    "versions": {
+      "node": "v26.14.0",
+      "postgres": "PostgreSQL 18.7 (Ubuntu 18.7-1.pgdg22.04+5) on aarch64-unknown-linux-gnu, compiled by gcc (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0, 64-bit",
+      "postgis": "3.7.0",
+      "timescaledbAvailable": "2.32.3",
+      "redis": "8.12.2",
+      "k6": "k6 v2.4.0 (commit/dd9395906d, go1.27.3, linux/arm64)"
+    },
+    "git": {
+      "commit": "3f73a96",
+      "dirty": true
+    }
+  },
+  "reconciliation": {
+    "k6Accepted": 1799990,
+    "apiAcceptedDelta": 1799990,
+    "rowsWritten": 1799990,
+    "lost": 0,
+    "k6Duplicates": 0,
+    "k6Rejected": 0,
+    "k6NotAccepted": 0,
+    "deadLetterDelta": 0,
+    "tableBytesDelta": 279019520,
+    "apiIngestRequestsByCodeDelta": {
+      "202": 1799990
+    },
+    "tableBytesPerRow": 155,
+    "redisUsedMemoryBytes": {
+      "before": 6326656,
+      "after": 175069944
+    },
+    "matches": true
+  },
+  "scrapeCheck": {
+    "afterReset": [],
+    "duringRun": []
+  },
+  "api": {
+    "listenSockets": [
+      {
+        "port": 3000,
+        "acceptQueue": 0,
+        "backlog": 511
+      }
+    ],
+    "container": {
+      "image": "vehicle-tracking-service:experiments",
+      "command": [
+        "node",
+        "--enable-source-maps",
+        "dist-experiments/src/main.js"
+      ]
+    },
+    "replicaAddresses": null,
+    "tcpCountersDelta": {
+      "ListenOverflows": 239,
+      "ListenDrops": 239,
+      "TCPReqQFullDrop": 0,
+      "TCPReqQFullDoCookies": 0,
+      "SyncookiesSent": 0,
+      "TCPAbortOnData": 0,
+      "TCPBacklogDrop": 0
+    },
+    "tcpCountersAfter": {
+      "ListenOverflows": 239,
+      "ListenDrops": 239,
+      "TCPReqQFullDrop": 0,
+      "TCPReqQFullDoCookies": 0,
+      "SyncookiesSent": 0,
+      "TCPAbortOnData": 0,
+      "TCPBacklogDrop": 0
+    }
+  },
+  "k6": {
+    "failedThresholds": [
+      "dropped_iterations{scenario:steady_10000}: count==0"
+    ],
+    "metrics": {
+      "dropped_iterations{scenario:steady_10000}": {
+        "rate": 0.12221863498917758,
+        "count": 22,
+        "thresholds": {
+          "count==0": true
+        }
+      },
+      "dropped_iterations": {
+        "count": 22,
+        "rate": 0.12221863498917758
+      },
+      "positions_duplicate": {
+        "count": 0,
+        "rate": 0,
+        "thresholds": {
+          "count==0": false
+        }
+      },
+      "positions_accepted": {
+        "count": 1799990,
+        "rate": 9999.650945189534
+      },
+      "checks": {
+        "passes": 1799990,
+        "fails": 0,
+        "thresholds": {
+          "rate==1": false
+        },
+        "value": 1
+      },
+      "data_received": {
+        "count": 395997800,
+        "rate": 2199923.2079416974
+      },
+      "http_req_blocked": {
+        "p(95)": 0.001957,
+        "p(99)": 0.004208,
+        "max": 1067.263173,
+        "count": 1799990,
+        "avg": 0.1370179415232809,
+        "min": 0.000333,
+        "med": 0.000916,
+        "p(90)": 0.001583
+      },
+      "http_req_waiting": {
+        "p(90)": 3.4742685,
+        "p(95)": 5.133670549999997,
+        "p(99)": 12.759149829999995,
+        "max": 214.895785,
+        "count": 1799990,
+        "avg": 1.8400879252262883,
+        "min": 0.071709,
+        "med": 1.089585
+      },
+      "data_sent": {
+        "count": 614130888,
+        "rate": 3411738.128911432
+      },
+      "iterations": {
+        "count": 1799990,
+        "rate": 9999.650945189534
+      },
+      "http_req_connecting": {
+        "med": 0,
+        "p(90)": 0,
+        "p(95)": 0,
+        "p(99)": 0,
+        "max": 1067.246019,
+        "count": 1799990,
+        "avg": 0.13554124692026068,
+        "min": 0
+      },
+      "vus_max": {
+        "value": 1003,
+        "min": 1000,
+        "max": 1003
+      },
+      "http_reqs": {
+        "count": 1799990,
+        "rate": 9999.650945189534
+      },
+      "http_req_failed": {
+        "passes": 0,
+        "fails": 1799990,
+        "value": 0
+      },
+      "http_req_duration{expected_response:true}": {
+        "avg": 1.9239613746687003,
+        "min": 0.082668,
+        "med": 1.143769,
+        "p(90)": 3.6372712000000003,
+        "p(95)": 5.365027549999997,
+        "p(99)": 13.101215619999998,
+        "max": 214.927345,
+        "count": 1799990
+      },
+      "http_req_duration{scenario:steady_10000}": {
+        "count": 1799990,
+        "avg": 1.9239613746687003,
+        "min": 0.082668,
+        "med": 1.143769,
+        "p(90)": 3.6372712000000003,
+        "p(95)": 5.365027549999997,
+        "p(99)": 13.101215619999998,
+        "max": 214.927345,
+        "thresholds": {
+          "p(95)<50": false,
+          "p(99)<150": false
+        }
+      },
+      "positions_not_accepted": {
+        "count": 0,
+        "rate": 0,
+        "thresholds": {
+          "count==0": false
+        }
+      },
+      "positions_rejected": {
+        "count": 0,
+        "rate": 0,
+        "thresholds": {
+          "count==0": false
+        }
+      }
+    },
+    "logErrors": {
+      "requestFailed": 0,
+      "connectionReset": 0
+    }
+  },
+  "segments": {
+    "steady_10000": {
+      "from": "2026-12-13T17:40:15.956Z",
+      "to": "2026-12-13T17:42:45.956Z",
+      "seconds": 150,
+      "k6CompletedRequestsPerSecond": 10003.5517,
+      "acceptedPerSecond": 10000.1103,
+      "ingestP50Ms": 0.737,
+      "ingestP95Ms": 3.5953,
+      "ingestP99Ms": 8.5154,
+      "ingestShareUnder50Ms": 1,
+      "ingestShareUnder150Ms": 1,
+      "rowsWrittenPerSecond": 10000,
+      "averageBatchSize": 500,
+      "insertP50Ms": 7.5677,
+      "insertP95Ms": 11.1842,
+      "insertP99Ms": 22.6316,
+      "insertErrors": 0,
+      "deadLetters": 0,
+      "e2eP50Ms": null,
+      "e2eP95Ms": null,
+      "e2eP99Ms": null,
+      "e2eShareUnder1s": null,
+      "wsConnectionsMax": 0,
+      "wsMessagesSentPerSecond": 0,
+      "wsBytesSentPerSecond": 0,
+      "ingestRequestsByCode": {
+        "202": 1500016.552
+      },
+      "queuePendingMax": {
+        "history": 440,
+        "realtime": 26
+      },
+      "wsDroppedByReason": {
+        "superseded": 0,
+        "unsubscribed": 0,
+        "slow_client": 0,
+        "connection_closed": 0
+      },
+      "cpuCoresAvgByRole": {
+        "api": 0.5146,
+        "worker": 0.3031,
+        "gateway": 0.0017
+      },
+      "cpuCoresMaxByRole": {
+        "api": 0.5236,
+        "worker": 0.309,
+        "gateway": 0.0018
+      },
+      "cpuCoresAvgByInstance": {
+        "192.168.156.6:3000": 0.5146
+      },
+      "acceptedPerSecondByInstance": {
+        "192.168.156.6:3000": 10000.1103
+      },
+      "wsConnectionsMaxByInstance": {
+        "192.168.156.2:3000": 0
+      },
+      "eventLoopP99MaxMsByRole": {
+        "api": 16.4987,
+        "worker": 13.8363,
+        "gateway": 14.4998
+      },
+      "eventLoopP99AvgMsByRole": {
+        "api": 13.3508,
+        "worker": 13.1539,
+        "gateway": 13.7123
+      },
+      "rssMaxBytesByRole": {
+        "api": 307671040,
+        "worker": 256733184,
+        "gateway": 108933120
+      },
+      "heapUsedMaxBytesByRole": {
+        "api": 153983376,
+        "worker": 109768976,
+        "gateway": 29984776
+      }
+    }
+  },
+  "dockerStats": {
+    "everySeconds": 15,
+    "bySegment": {
+      "steady_10000": {
+        "containers": {
+          "k6": {
+            "samples": 9,
+            "cpuPercentAvg": 158.9,
+            "cpuPercentMax": 277.2,
+            "memoryBytesMax": 938475520
+          },
+          "api": {
+            "samples": 10,
+            "cpuPercentAvg": 59.2,
+            "cpuPercentMax": 74.7,
+            "memoryBytesMax": 251029094
+          },
+          "gateway": {
+            "samples": 10,
+            "cpuPercentAvg": 3,
+            "cpuPercentMax": 7,
+            "memoryBytesMax": 51568968
+          },
+          "worker": {
+            "samples": 10,
+            "cpuPercentAvg": 33.8,
+            "cpuPercentMax": 41,
+            "memoryBytesMax": 196608000
+          },
+          "prometheus": {
+            "samples": 10,
+            "cpuPercentAvg": 0.1,
+            "cpuPercentMax": 0.1,
+            "memoryBytesMax": 66626519
+          },
+          "map": {
+            "samples": 10,
+            "cpuPercentAvg": 0.6,
+            "cpuPercentMax": 1.1,
+            "memoryBytesMax": 10601103
+          },
+          "grafana": {
+            "samples": 10,
+            "cpuPercentAvg": 0.1,
+            "cpuPercentMax": 0.2,
+            "memoryBytesMax": 113351066
+          },
+          "redis": {
+            "samples": 10,
+            "cpuPercentAvg": 46.5,
+            "cpuPercentMax": 80.6,
+            "memoryBytesMax": 224604979
+          },
+          "postgres": {
+            "samples": 10,
+            "cpuPercentAvg": 26.1,
+            "cpuPercentMax": 41.2,
+            "memoryBytesMax": 1163936137
+          }
+        },
+        "otherContainers": {
+          "count": 18,
+          "cpuPercentSumAvg": 11.1,
+          "cpuPercentSumMax": 31.4,
+          "memoryBytesSumMax": 2399498405
+        }
+      }
+    },
+    "whole": {
+      "containers": {
+        "api": {
+          "samples": 13,
+          "cpuPercentAvg": 61.5,
+          "cpuPercentMax": 74.7,
+          "memoryBytesMax": 261095424
+        },
+        "gateway": {
+          "samples": 13,
+          "cpuPercentAvg": 3.3,
+          "cpuPercentMax": 7,
+          "memoryBytesMax": 72697774
+        },
+        "worker": {
+          "samples": 13,
+          "cpuPercentAvg": 34.8,
+          "cpuPercentMax": 41,
+          "memoryBytesMax": 196712858
+        },
+        "prometheus": {
+          "samples": 13,
+          "cpuPercentAvg": 0.1,
+          "cpuPercentMax": 0.1,
+          "memoryBytesMax": 66773320
+        },
+        "map": {
+          "samples": 13,
+          "cpuPercentAvg": 0.5,
+          "cpuPercentMax": 1.1,
+          "memoryBytesMax": 10601103
+        },
+        "grafana": {
+          "samples": 13,
+          "cpuPercentAvg": 0.1,
+          "cpuPercentMax": 0.2,
+          "memoryBytesMax": 113351066
+        },
+        "redis": {
+          "samples": 13,
+          "cpuPercentAvg": 45.3,
+          "cpuPercentMax": 80.6,
+          "memoryBytesMax": 224604979
+        },
+        "postgres": {
+          "samples": 13,
+          "cpuPercentAvg": 25.7,
+          "cpuPercentMax": 41.2,
+          "memoryBytesMax": 1163936137
+        },
+        "k6": {
+          "samples": 12,
+          "cpuPercentAvg": 155,
+          "cpuPercentMax": 277.2,
+          "memoryBytesMax": 938475520
+        }
+      },
+      "otherContainers": {
+        "count": 18,
+        "cpuPercentSumAvg": 9.7,
+        "cpuPercentSumMax": 31.4,
+        "memoryBytesSumMax": 2399498405
+      }
+    }
+  }
+}

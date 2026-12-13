@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="520" height="380" viewBox="0 0 520 380" font-family="Helvetica, Arial, sans-serif">
+<rect width="520" height="380" fill="#ffffff"/>
+<text x="72" y="28" font-size="17" font-weight="bold" fill="#222">E04: CPU do gateway, mediana de 3</text>
+<rect x="72" y="40" width="12" height="12" fill="#4C78A8"/>
+<text x="90" y="50" font-size="13" fill="#333">por frota</text>
+<rect x="179" y="40" width="12" height="12" fill="#F58518"/>
+<text x="197" y="50" font-size="13" fill="#333">para todos</text>
+<line x1="72" y1="324.0" x2="496" y2="324.0" stroke="#e3e3e3"/>
+<text x="64" y="328.0" font-size="12" fill="#555" text-anchor="end">0 núcleos</text>
+<line x1="72" y1="259.0" x2="496" y2="259.0" stroke="#e3e3e3"/>
+<text x="64" y="263.0" font-size="12" fill="#555" text-anchor="end">0,2 núcleos</text>
+<line x1="72" y1="194.0" x2="496" y2="194.0" stroke="#e3e3e3"/>
+<text x="64" y="198.0" font-size="12" fill="#555" text-anchor="end">0,4 núcleos</text>
+<line x1="72" y1="129.0" x2="496" y2="129.0" stroke="#e3e3e3"/>
+<text x="64" y="133.0" font-size="12" fill="#555" text-anchor="end">0,6 núcleos</text>
+<line x1="72" y1="64.0" x2="496" y2="64.0" stroke="#e3e3e3"/>
+<text x="64" y="68.0" font-size="12" fill="#555" text-anchor="end">0,8 núcleos</text>
+<rect class="bar" x="220.0" y="279.7" width="60.0" height="44.30" fill="#4C78A8"/>
+<text x="250.0" y="273.7" font-size="12" fill="#222" text-anchor="middle">0,14 núcleos</text>
+<rect class="bar" x="284.0" y="81.7" width="60.0" height="242.34" fill="#F58518"/>
+<text x="314.0" y="75.7" font-size="12" fill="#222" text-anchor="middle">0,75 núcleos</text>
+<text x="284.0" y="346" font-size="13" fill="#333" text-anchor="middle">50 mapas</text>
+<line x1="72" y1="324" x2="496" y2="324" stroke="#999"/>
+</svg>

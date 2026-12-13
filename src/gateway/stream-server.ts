@@ -117,11 +117,11 @@ export class StreamServer implements OnApplicationBootstrap, BeforeApplicationSh
         hardLimitBytes: this.config.WS_BACKPRESSURE_HARD_LIMIT_BYTES,
         slowClientTimeoutMs: this.config.WS_SLOW_CLIENT_TIMEOUT_MS,
       },
-      this.metrics,
+      this.metrics.webSocket,
     );
     const session = new ClientSession(attendant, this.hub, this.states, outbox, this.logger);
     this.sessions.set(socket, session);
-    this.metrics.connectionOpened();
+    this.metrics.webSocket.connectionOpened();
     this.hub.register(session);
     socket.on('message', (data, isBinary) => {
       session.receive(isBinary ? '' : rawDataToText(data));
@@ -135,7 +135,7 @@ export class StreamServer implements OnApplicationBootstrap, BeforeApplicationSh
     socket.on('close', () => {
       session.close();
       this.sessions.delete(socket);
-      this.metrics.connectionClosed();
+      this.metrics.webSocket.connectionClosed();
     });
   }
 

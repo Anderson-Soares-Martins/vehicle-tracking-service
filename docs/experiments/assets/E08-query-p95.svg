@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="380" viewBox="0 0 680 380" font-family="Helvetica, Arial, sans-serif">
+<rect width="680" height="380" fill="#ffffff"/>
+<text x="72" y="28" font-size="17" font-weight="bold" fill="#222">E08: p95 da consulta de histórico, mediana de 3</text>
+<rect x="72" y="40" width="12" height="12" fill="#4C78A8"/>
+<text x="90" y="50" font-size="13" fill="#333">tabela comum</text>
+<rect x="201" y="40" width="12" height="12" fill="#F58518"/>
+<text x="219" y="50" font-size="13" fill="#333">hypertable</text>
+<rect x="315" y="40" width="12" height="12" fill="#54A24B"/>
+<text x="333" y="50" font-size="13" fill="#333">hypertable comprimida</text>
+<line x1="72" y1="324.0" x2="656" y2="324.0" stroke="#e3e3e3"/>
+<text x="64" y="328.0" font-size="12" fill="#555" text-anchor="end">0 ms</text>
+<line x1="72" y1="237.3" x2="656" y2="237.3" stroke="#e3e3e3"/>
+<text x="64" y="241.3" font-size="12" fill="#555" text-anchor="end">0,5 ms</text>
+<line x1="72" y1="150.7" x2="656" y2="150.7" stroke="#e3e3e3"/>
+<text x="64" y="154.7" font-size="12" fill="#555" text-anchor="end">1 ms</text>
+<line x1="72" y1="64.0" x2="656" y2="64.0" stroke="#e3e3e3"/>
+<text x="64" y="68.0" font-size="12" fill="#555" text-anchor="end">1,5 ms</text>
+<rect class="bar" x="122.0" y="297.7" width="60.0" height="26.35" fill="#4C78A8"/>
+<text x="152.0" y="291.7" font-size="12" fill="#222" text-anchor="middle">0,15 ms</text>
+<rect class="bar" x="186.0" y="283.4" width="60.0" height="40.56" fill="#F58518"/>
+<text x="216.0" y="277.4" font-size="12" fill="#222" text-anchor="middle">0,23 ms</text>
+<rect class="bar" x="250.0" y="272.9" width="60.0" height="51.13" fill="#54A24B"/>
+<text x="280.0" y="266.9" font-size="12" fill="#222" text-anchor="middle">0,3 ms</text>
+<text x="218.0" y="346" font-size="13" fill="#333" text-anchor="middle">Janela de 1 h</text>
+<rect class="bar" x="414.0" y="203.7" width="60.0" height="120.29" fill="#4C78A8"/>
+<text x="444.0" y="197.7" font-size="12" fill="#222" text-anchor="middle">0,69 ms</text>
+<rect class="bar" x="478.0" y="134.7" width="60.0" height="189.28" fill="#F58518"/>
+<text x="508.0" y="128.7" font-size="12" fill="#222" text-anchor="middle">1,09 ms</text>
+<rect class="bar" x="542.0" y="81.5" width="60.0" height="242.49" fill="#54A24B"/>
+<text x="572.0" y="75.5" font-size="12" fill="#222" text-anchor="middle">1,4 ms</text>
+<text x="510.0" y="346" font-size="13" fill="#333" text-anchor="middle">Dia inteiro</text>
+<line x1="72" y1="324" x2="656" y2="324" stroke="#999"/>
+</svg>

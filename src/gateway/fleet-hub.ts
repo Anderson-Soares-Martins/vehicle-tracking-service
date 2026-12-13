@@ -1,6 +1,7 @@
 import { type BeforeApplicationShutdown, Inject, Injectable, type OnModuleInit } from '@nestjs/common';
 import type { Redis } from 'ioredis';
 import { z } from 'zod';
+import { CONFIG, type GatewayConfig } from '../config/config.js';
 import { fleetChannel, fleetChannelPrefix } from '../domain/redis-keys.js';
 import { LOGGER, type Logger } from '../infra/logger.js';
 import { RedisConnections } from '../infra/redis.js';
@@ -44,14 +45,20 @@ export class FleetHub implements OnModuleInit, BeforeApplicationShutdown {
   private readonly listeners = new Map<string, Set<FleetListener>>();
   private readonly everyone = new Set<FleetListener>();
   private connectedOnce = false;
+  readonly broadcast: boolean;
 
   constructor(
+    @Inject(CONFIG) config: GatewayConfig,
     private readonly redis: RedisConnections,
     @Inject(LOGGER) private readonly logger: Logger,
     private readonly metrics: GatewayMetrics,
   ) {
     this.subscriber = redis.openSubscriber('fleet-subscriber');
+    this.broadcast = config.FANOUT_MODE === 'broadcast';
     this.subscriber.on('message', (channel: string, message: string) => {
+      this.dispatch(channel, message);
+    });
+    this.subscriber.on('pmessage', (_pattern: string, channel: string, message: string) => {
       this.dispatch(channel, message);
     });
     this.subscriber.on('ready', () => {
@@ -67,6 +74,9 @@ export class FleetHub implements OnModuleInit, BeforeApplicationShutdown {
 
   async onModuleInit(): Promise<void> {
     await Promise.all([this.redis.waitUntilReady(), this.redis.waitUntilReady(this.subscriber)]);
+    if (this.broadcast) {
+      await this.subscriber.psubscribe(`${fleetChannelPrefix}*`);
+    }
   }
 
   beforeApplicationShutdown(): void {
@@ -86,6 +96,9 @@ export class FleetHub implements OnModuleInit, BeforeApplicationShutdown {
   }
 
   async add(fleetId: string, listener: FleetListener): Promise<void> {
+    if (this.broadcast) {
+      return;
+    }
     let fleetListeners = this.listeners.get(fleetId);
     if (fleetListeners === undefined) {
       fleetListeners = new Set();
@@ -108,7 +121,7 @@ export class FleetHub implements OnModuleInit, BeforeApplicationShutdown {
 
   private dispatch(channel: string, message: string): void {
     const fleetId = channel.slice(fleetChannelPrefix.length);
-    const fleetListeners = this.listeners.get(fleetId);
+    const fleetListeners = this.broadcast ? this.everyone : this.listeners.get(fleetId);
     if (fleetListeners === undefined || fleetListeners.size === 0) {
       return;
     }

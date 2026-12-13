@@ -1,0 +1,324 @@
+{
+  "ingest-steady-fastify-r1-20261213T174300": {
+    "label": "fastify-r1",
+    "from": "2026-12-13T17:43:11.704Z",
+    "to": "2026-12-13T17:46:13.135Z",
+    "eventLoopLagMax": {
+      "ms": 447,
+      "at": "2026-12-13T17:44:21.704Z"
+    },
+    "gcPer10sMax": {
+      "ms": 189,
+      "at": "2026-12-13T17:44:36.704Z"
+    },
+    "gcPausesOver100ms": 0
+  },
+  "ingest-steady-fastify-r2-20261213T174952": {
+    "label": "fastify-r2",
+    "from": "2026-12-13T17:50:15.651Z",
+    "to": "2026-12-13T17:53:17.055Z",
+    "eventLoopLagMax": {
+      "ms": 32,
+      "at": "2026-12-13T17:52:25.651Z"
+    },
+    "gcPer10sMax": {
+      "ms": 185,
+      "at": "2026-12-13T17:52:05.651Z"
+    },
+    "gcPausesOver100ms": 0
+  },
+  "ingest-steady-fastify-r3-20261213T180753": {
+    "label": "fastify-r3",
+    "from": "2026-12-13T18:08:16.594Z",
+    "to": "2026-12-13T18:11:18.222Z",
+    "eventLoopLagMax": {
+      "ms": 52,
+      "at": "2026-12-13T18:09:36.594Z"
+    },
+    "gcPer10sMax": {
+      "ms": 186,
+      "at": "2026-12-13T18:10:01.594Z"
+    },
+    "gcPausesOver100ms": 0
+  },
+  "ingest-steady-nest-express-r1-20261213T174626": {
+    "label": "nest-express-r1",
+    "from": "2026-12-13T17:46:37.482Z",
+    "to": "2026-12-13T17:49:38.911Z",
+    "eventLoopLagMax": {
+      "ms": 81,
+      "at": "2026-12-13T17:49:12.482Z"
+    },
+    "gcPer10sMax": {
+      "ms": 237,
+      "at": "2026-12-13T17:47:57.482Z"
+    },
+    "gcPausesOver100ms": 0
+  },
+  "ingest-steady-nest-express-r2-20261213T175330": {
+    "label": "nest-express-r2",
+    "from": "2026-12-13T17:53:52.092Z",
+    "to": "2026-12-13T17:56:53.828Z",
+    "eventLoopLagMax": {
+      "ms": 59,
+      "at": "2026-12-13T17:55:42.092Z"
+    },
+    "gcPer10sMax": {
+      "ms": 547,
+      "at": "2026-12-13T17:56:22.092Z"
+    },
+    "gcPausesOver100ms": 0
+  },
+  "ingest-steady-nest-express-r3-20261213T180039": {
+    "label": "nest-express-r3",
+    "from": "2026-12-13T18:01:02.168Z",
+    "to": "2026-12-13T18:04:04.240Z",
+    "eventLoopLagMax": {
+      "ms": 223,
+      "at": "2026-12-13T18:02:47.168Z"
+    },
+    "gcPer10sMax": {
+      "ms": 320,
+      "at": "2026-12-13T18:03:47.168Z"
+    },
+    "gcPausesOver100ms": 0
+  },
+  "ingest-steady-nest-fastify-r1-20261213T173926": {
+    "label": "nest-fastify-r1",
+    "from": "2026-12-13T17:39:45.956Z",
+    "to": "2026-12-13T17:42:47.323Z",
+    "eventLoopLagMax": {
+      "ms": 42,
+      "at": "2026-12-13T17:39:55.956Z"
+    },
+    "gcPer10sMax": {
+      "ms": 332,
+      "at": "2026-12-13T17:39:55.956Z"
+    },
+    "gcPausesOver100ms": 0
+  },
+  "ingest-steady-nest-fastify-r2-20261213T175707": {
+    "label": "nest-fastify-r2",
+    "from": "2026-12-13T17:57:24.229Z",
+    "to": "2026-12-13T18:00:25.647Z",
+    "eventLoopLagMax": {
+      "ms": 63,
+      "at": "2026-12-13T17:57:24.229Z"
+    },
+    "gcPer10sMax": {
+      "ms": 178,
+      "at": "2026-12-13T17:59:19.229Z"
+    },
+    "gcPausesOver100ms": 0
+  },
+  "ingest-steady-nest-fastify-r3-20261213T180417": {
+    "label": "nest-fastify-r3",
+    "from": "2026-12-13T18:04:37.829Z",
+    "to": "2026-12-13T18:07:39.971Z",
+    "eventLoopLagMax": {
+      "ms": 370,
+      "at": "2026-12-13T18:07:27.829Z"
+    },
+    "gcPer10sMax": {
+      "ms": 494,
+      "at": "2026-12-13T18:06:17.829Z"
+    },
+    "gcPausesOver100ms": 0
+  },
+  "ingest-steady-fastify-smoke-20261213T185044": {
+    "label": "fastify-smoke",
+    "from": "2026-12-13T18:51:08.414Z",
+    "to": "2026-12-13T18:54:12.638Z",
+    "eventLoopLagMax": {
+      "ms": 2231,
+      "at": "2026-12-13T18:52:58.414Z"
+    },
+    "gcPer10sMax": {
+      "ms": 628,
+      "at": "2026-12-13T18:53:23.414Z"
+    },
+    "gcPausesOver100ms": 0
+  },
+  "ingest-steady-nest-express-smoke-20261213T185423": {
+    "label": "nest-express-smoke",
+    "from": "2026-12-13T18:54:45.101Z",
+    "to": "2026-12-13T18:57:47.201Z",
+    "eventLoopLagMax": {
+      "ms": 3662,
+      "at": "2026-12-13T18:57:15.101Z"
+    },
+    "gcPer10sMax": {
+      "ms": 683,
+      "at": "2026-12-13T18:57:35.101Z"
+    },
+    "gcPausesOver100ms": 0
+  },
+  "ingest-steady-nest-fastify-control-20261213T190251": {
+    "label": "nest-fastify-control",
+    "from": "2026-12-13T19:03:15.861Z",
+    "to": "2026-12-13T19:06:18.198Z",
+    "eventLoopLagMax": {
+      "ms": 66,
+      "at": "2026-12-13T19:03:30.861Z"
+    },
+    "gcPer10sMax": {
+      "ms": 389,
+      "at": "2026-12-13T19:03:30.861Z"
+    },
+    "gcPausesOver100ms": 0
+  },
+  "ingest-steady-nest-fastify-smoke-20261213T184717": {
+    "label": "nest-fastify-smoke",
+    "from": "2026-12-13T18:47:29.741Z",
+    "to": "2026-12-13T18:50:32.641Z",
+    "eventLoopLagMax": {
+      "ms": 2863,
+      "at": "2026-12-13T18:49:49.741Z"
+    },
+    "gcPer10sMax": {
+      "ms": 380,
+      "at": "2026-12-13T18:49:39.741Z"
+    },
+    "gcPausesOver100ms": 0
+  },
+  "ingest-steady-fastify-r1-20261213T193335": {
+    "label": "fastify-r1",
+    "from": "2026-12-13T19:33:54.056Z",
+    "to": "2026-12-13T19:36:54.492Z",
+    "eventLoopLagMax": {
+      "ms": 19,
+      "at": "2026-12-13T19:33:59.056Z"
+    },
+    "gcPer10sMax": {
+      "ms": 68,
+      "at": "2026-12-13T19:35:49.056Z"
+    },
+    "gcPausesOver100ms": 0
+  },
+  "ingest-steady-fastify-r2-20261213T194046": {
+    "label": "fastify-r2",
+    "from": "2026-12-13T19:40:56.869Z",
+    "to": "2026-12-13T19:43:57.290Z",
+    "eventLoopLagMax": {
+      "ms": 71,
+      "at": "2026-12-13T19:40:56.869Z"
+    },
+    "gcPer10sMax": {
+      "ms": 76,
+      "at": "2026-12-13T19:42:51.869Z"
+    },
+    "gcPausesOver100ms": 0
+  },
+  "ingest-steady-fastify-r3-20261213T195811": {
+    "label": "fastify-r3",
+    "from": "2026-12-13T19:58:32.179Z",
+    "to": "2026-12-13T20:01:32.653Z",
+    "eventLoopLagMax": {
+      "ms": 22,
+      "at": "2026-12-13T19:58:37.179Z"
+    },
+    "gcPer10sMax": {
+      "ms": 60,
+      "at": "2026-12-13T20:00:22.179Z"
+    },
+    "gcPausesOver100ms": 0
+  },
+  "ingest-steady-nest-express-r1-20261213T193709": {
+    "label": "nest-express-r1",
+    "from": "2026-12-13T19:37:31.557Z",
+    "to": "2026-12-13T19:40:31.988Z",
+    "eventLoopLagMax": {
+      "ms": 20,
+      "at": "2026-12-13T19:39:06.557Z"
+    },
+    "gcPer10sMax": {
+      "ms": 100,
+      "at": "2026-12-13T19:39:21.557Z"
+    },
+    "gcPausesOver100ms": 0
+  },
+  "ingest-steady-nest-express-r2-20261213T194412": {
+    "label": "nest-express-r2",
+    "from": "2026-12-13T19:44:30.240Z",
+    "to": "2026-12-13T19:47:30.670Z",
+    "eventLoopLagMax": {
+      "ms": 34,
+      "at": "2026-12-13T19:44:30.240Z"
+    },
+    "gcPer10sMax": {
+      "ms": 94,
+      "at": "2026-12-13T19:46:25.240Z"
+    },
+    "gcPausesOver100ms": 0
+  },
+  "ingest-steady-nest-express-r3-20261213T195110": {
+    "label": "nest-express-r3",
+    "from": "2026-12-13T19:51:30.829Z",
+    "to": "2026-12-13T19:54:31.296Z",
+    "eventLoopLagMax": {
+      "ms": 21,
+      "at": "2026-12-13T19:51:35.829Z"
+    },
+    "gcPer10sMax": {
+      "ms": 73,
+      "at": "2026-12-13T19:54:00.829Z"
+    },
+    "gcPausesOver100ms": 0
+  },
+  "ingest-steady-nest-fastify-r1-20261213T193000": {
+    "label": "nest-fastify-r1",
+    "from": "2026-12-13T19:30:20.699Z",
+    "to": "2026-12-13T19:33:21.134Z",
+    "eventLoopLagMax": {
+      "ms": 18,
+      "at": "2026-12-13T19:30:55.699Z"
+    },
+    "gcPer10sMax": {
+      "ms": 59,
+      "at": "2026-12-13T19:31:30.699Z"
+    },
+    "gcPausesOver100ms": 0
+  },
+  "ingest-steady-nest-fastify-r2-20261213T194745": {
+    "label": "nest-fastify-r2",
+    "from": "2026-12-13T19:47:55.473Z",
+    "to": "2026-12-13T19:50:55.898Z",
+    "eventLoopLagMax": {
+      "ms": 17,
+      "at": "2026-12-13T19:48:15.473Z"
+    },
+    "gcPer10sMax": {
+      "ms": 88,
+      "at": "2026-12-13T19:49:45.473Z"
+    },
+    "gcPausesOver100ms": 0
+  },
+  "ingest-steady-nest-fastify-r3-20261213T195445": {
+    "label": "nest-fastify-r3",
+    "from": "2026-12-13T19:54:56.153Z",
+    "to": "2026-12-13T19:57:56.656Z",
+    "eventLoopLagMax": {
+      "ms": 52,
+      "at": "2026-12-13T19:54:56.153Z"
+    },
+    "gcPer10sMax": {
+      "ms": 146,
+      "at": "2026-12-13T19:56:26.153Z"
+    },
+    "gcPausesOver100ms": 0
+  },
+  "ingest-steady-nest-fastify-r4-20261213T211502": {
+    "label": "nest-fastify-r4",
+    "from": "2026-12-13T21:15:25.848Z",
+    "to": "2026-12-13T21:18:26.339Z",
+    "eventLoopLagMax": {
+      "ms": 16,
+      "at": "2026-12-13T21:17:30.848Z"
+    },
+    "gcPer10sMax": {
+      "ms": 78,
+      "at": "2026-12-13T21:17:15.848Z"
+    },
+    "gcPausesOver100ms": 0
+  }
+}

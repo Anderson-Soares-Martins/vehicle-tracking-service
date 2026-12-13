@@ -1,20 +1,17 @@
-function hostOf(instance) {
-  return String(instance ?? '').split(':')[0];
-}
-
-export function scrapeProblems(result, { roles, restartedAtSeconds }) {
+export function scrapeProblems(result, { roles, restartedAtSeconds, replicas = {} }) {
   const problems = [];
   for (const role of roles) {
-    const targets = result.filter((entry) => hostOf(entry.metric.instance) === role);
-    if (targets.length === 0) {
-      problems.push(`${role}: no target scraped`);
-      continue;
+    const targets = result.filter((entry) => entry.metric.service === role);
+    const expected = replicas[role] ?? 1;
+    if (targets.length !== expected) {
+      problems.push(`${role}: ${String(targets.length)} of ${String(expected)} targets scraped`);
     }
     for (const entry of targets) {
+      const target = `${role} ${String(entry.metric.instance)}`;
       if (entry.metric.role !== role) {
-        problems.push(`${entry.metric.instance} answered with role ${String(entry.metric.role)}`);
+        problems.push(`${target} answered with role ${String(entry.metric.role)}`);
       } else if (Number(entry.value[1]) < restartedAtSeconds) {
-        problems.push(`${entry.metric.instance} still shows a process started before the restart`);
+        problems.push(`${target} still shows a process started before the restart`);
       }
     }
   }
@@ -23,8 +20,9 @@ export function scrapeProblems(result, { roles, restartedAtSeconds }) {
 
 export function scrapeMismatchSpans(rangeResult) {
   return rangeResult
-    .filter((entry) => entry.metric.role !== hostOf(entry.metric.instance) && entry.values.length > 0)
+    .filter((entry) => entry.metric.role !== entry.metric.service && entry.values.length > 0)
     .map((entry) => ({
+      service: entry.metric.service,
       instance: entry.metric.instance,
       role: entry.metric.role,
       from: new Date(entry.values[0][0] * 1000).toISOString(),

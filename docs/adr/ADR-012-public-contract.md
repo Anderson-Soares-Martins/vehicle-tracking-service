@@ -78,6 +78,7 @@ Os testes fixam os nomes das variáveis de ambiente, porque encurtam os tempos (
 | --- | --- | --- | --- |
 | `ROLE` | todos | | `api`, `worker` ou `gateway` ([ADR-005](ADR-005-single-codebase-roles.md)) |
 | `PORT` | todos | `3000` | porta HTTP |
+| `HTTP_LISTEN_BACKLOG` | todos | o do Node (511) | tamanho da fila de conexões do `listen`. Existe para o [E09](../experiments/E09-listen-backlog.md), que manteve o padrão (Fase 5) |
 | `REDIS_URL` | todos | | conexão com o Redis |
 | `DATABASE_URL` | api, worker | | conexão com o Postgres |
 | `LOG_LEVEL` | todos | `info` | nível do pino |
@@ -91,6 +92,7 @@ Os testes fixam os nomes das variáveis de ambiente, porque encurtam os tempos (
 | `QUEUE_MAX_LENGTH` | api | `7200000` | tamanho da fila acima do qual a api responde 503 ([ADR-002](ADR-002-redis-streams-queue.md)) |
 | `HISTORY_BATCH_SIZE` | worker | `500` | posições por insert |
 | `HISTORY_FLUSH_INTERVAL_MS` | worker | `200` | espera máxima por um lote |
+| `HISTORY_WRITE_MODE` | worker | `batch` | `row` (um insert por posição), `batch` (um insert por lote) ou `copy` (`COPY` para uma tabela temporária). Existe para o [E02](../experiments/E02-history-write-modes.md) (Fase 5) |
 | `PENDING_CLAIM_IDLE_MS` | worker | `30000` | tempo parado antes de outro consumidor retomar os pendentes |
 | `DEAD_LETTER_MAX_DELIVERIES` | worker | `5` | entregas com erro de dado antes da dead-letter |
 | `OFFLINE_AFTER_MS` | worker | `30000` | silêncio que torna um veículo offline |
@@ -99,6 +101,8 @@ Os testes fixam os nomes das variáveis de ambiente, porque encurtam os tempos (
 | `WS_BACKPRESSURE_SOFT_LIMIT_BYTES` | gateway | `1048576` | acima disso, só a posição mais recente de cada veículo |
 | `WS_BACKPRESSURE_HARD_LIMIT_BYTES` | gateway | `4194304` | acima disso por tempo demais, fecha com 1013 |
 | `WS_SLOW_CLIENT_TIMEOUT_MS` | gateway | `10000` | quanto tempo acima do limite duro |
+| `SSE_ENABLED` | gateway | `false` | liga a rota SSE `/v1/stream/events`. Existe para o [E01](../experiments/E01-polling-sse-websocket.md) (Fase 5) e está descrita no [protocolo](../websocket-protocol.md#alternativas-medidas-na-fase-5-desligadas-por-padrão). O E01 manteve o WebSocket como padrão, e a rota continua desligada |
+| `FANOUT_MODE` | gateway | `fleet` | `fleet` entrega só as frotas assinadas; `broadcast` entrega toda frota do token a todo cliente. Só para o [E04](../experiments/E04-broadcast-vs-fleet.md) (Fase 5), que manteve `fleet`: o `broadcast` custou 5,47 vezes a CPU do gateway |
 
 De onde vem cada padrão:
 

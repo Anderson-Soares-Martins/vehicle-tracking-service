@@ -3,7 +3,7 @@ import { defineConfig, globalIgnores } from 'eslint/config';
 import tseslint from 'typescript-eslint';
 
 export default defineConfig(
-  globalIgnores(['dist', 'coverage', 'test/blackbox/.logs']),
+  globalIgnores(['dist', 'dist-experiments', 'coverage', 'test/blackbox/.logs']),
   js.configs.recommended,
   {
     files: ['**/*.ts'],
@@ -41,6 +41,17 @@ export default defineConfig(
         __ENV: 'readonly',
         open: 'readonly',
         console: 'readonly',
+      },
+    },
+  },
+  {
+    files: ['load/stream-monitors.js'],
+    languageOptions: {
+      globals: {
+        WebSocket: 'readonly',
+        URL: 'readonly',
+        setTimeout: 'readonly',
+        clearTimeout: 'readonly',
       },
     },
   },

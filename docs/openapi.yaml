@@ -104,7 +104,7 @@ paths:
                 $ref: '#/components/schemas/Error'
         '503':
           description: |
-            - `service_unavailable`: o Redis está fora. A resposta sai sem esperar a reconexão.
+            - `service_unavailable`: o Redis está fora ou não respondeu em 1 s ([ADR-014](adr/ADR-014-libraries-and-runtime-constants.md)). A resposta sai sem esperar a reconexão. Num timeout, as posições podem já estar na fila ([E09](experiments/E09-listen-backlog.md)). Reenviar o lote é seguro: as que já entraram voltam como `duplicate` ([ADR-006](adr/ADR-006-ingestion-idempotency.md)).
             - `queue_full`: a fila passou de `QUEUE_MAX_LENGTH` entradas ([ADR-002](adr/ADR-002-redis-streams-queue.md)). Sempre traz `Retry-After`.
           headers:
             Retry-After:

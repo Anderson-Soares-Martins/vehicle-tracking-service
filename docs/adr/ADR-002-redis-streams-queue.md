@@ -1,6 +1,6 @@
 # ADR-002: Redis Streams como fila entre a api e o worker
 
-- **Status:** aceita; revisada na Fase 2 (2026-12-11)
+- **Status:** aceita; revisada na Fase 2 (2026-12-11); pendência registrada na Fase 5 (2026-12-13), com o [E03](../experiments/E03-instances.md)
 - **Data:** 2026-12-11
 
 ## Contexto
@@ -57,3 +57,18 @@ O funcionamento:
   - quando a fila precisar guardar dias, para replay ou reprocessamento;
   - quando houver vários consumidores independentes do mesmo fluxo (analytics, cobrança, alertas);
   - quando o volume de backlog deixar de caber com folga na memória do Redis.
+
+## Pendência da Fase 5: o teto com duas réplicas da api
+
+No [E03a](../experiments/E03-instances.md#e03a-a-segunda-réplica-sobe-o-teto-em-21), uma segunda réplica da api subiu o teto de 18.937 para 22.903 req/s, 21%. A regra registrada antes da bateria diz que menos de 30%, com o host abaixo de 10,5 núcleos, aponta um gargalo compartilhado, e que o mais provável é o Redis.
+
+O que os dados mostram:
+
+- **pela média de 15 s, a api tinha folga:** cada réplica estava com 0,67 a 0,73 núcleo na quebra. Nos picos do `docker stats`, cada uma chegou de 0,90 a 1,05 núcleo;
+- **o primeiro sinal foi o k6 descartando iterações,** e o k6 gastou até 5,5 núcleos;
+- **o host tinha mais de 8 núcleos ocupados,** numa máquina com 8 de desempenho e 4 de eficiência;
+- **a CPU do Redis não tem leitura no ponto da quebra.** O pico da execução foi de 1,1 a 1,5 núcleo, e ele reescreveu o AOF a cada 4 s na mediana.
+
+Então o gargalo não está identificado. Os candidatos são o Redis, o gerador de carga, o host e as paradas do event loop da api que o [E07](../experiments/E07-frameworks.md#o-breakpoint) mostrou fazendo o k6 descartar antes de a api saturar. Isso fica em aberto. A meta é 2.000 posições/s, e uma réplica tem mais de 9 vezes isso. A pendência não muda nada no serviço.
+
+**Como fechar:** um breakpoint com o k6 em outra máquina, gravando a CPU do Redis por ponto da série, o `INFO commandstats` antes e depois, e uma execução com a reescrita do AOF fora da janela. Se o Redis estiver perto de um núcleo na quebra, a saída é dividir a stream e a deduplicação por frota, como a seção Escala já prevê para Redis Cluster.

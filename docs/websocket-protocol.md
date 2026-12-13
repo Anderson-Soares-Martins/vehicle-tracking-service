@@ -143,3 +143,15 @@ servidor → { "type": "vehicle_offline", "vehicleId": "40513", "fleetId": "GAR0
 cliente  → { "type": "unsubscribe", "fleetIds": ["GAR01"] }
 servidor → { "type": "unsubscribed", "fleetIds": ["GAR01"] }
 ```
+
+## Alternativas medidas na Fase 5, desligadas por padrão
+
+Duas variáveis do gateway mudam a entrega só para os experimentos. Nenhuma faz parte do contrato do mapa.
+
+- **`SSE_ENABLED=true`** liga `GET /v1/stream/events?access_token=<token>&fleetIds=<F1,F2>`, para o [E01](experiments/E01-polling-sse-websocket.md).
+  - A resposta é um `text/event-stream`, e cada evento traz em `data:` o mesmo JSON das mensagens do servidor acima. Primeiro vem o `snapshot` das frotas pedidas, depois as mudanças.
+  - Frota fora do token gera um evento `error` com `fleet_forbidden`, e as outras seguem.
+  - Sem token válido, a resposta é 401. Com `fleetIds` ausente, vazio ou com mais de 50 frotas, é 400 com `invalid_query`. As duas vêm no envelope de erro.
+  - O heartbeat é um comentário (`: heartbeat`) a cada `WS_HEARTBEAT_INTERVAL_MS`. Não há mensagem do cliente: trocar de frota é abrir outra conexão.
+  - Com a variável desligada, a rota responde 404.
+- **`FANOUT_MODE=broadcast`** faz o gateway entregar toda posição a todo cliente conectado, para o [E04](experiments/E04-broadcast-vs-fleet.md). O token continua valendo: ninguém recebe frota fora dele. A assinatura passa a decidir só o `snapshot`. O padrão é `fleet`, o descrito acima.

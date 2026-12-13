@@ -1,0 +1,179 @@
+{
+  "runId": "stream-none-r3-20261213T170806",
+  "label": "none-r3",
+  "arm": {
+    "client": "none",
+    "fanout": "fleet",
+    "tokenScope": "fleet",
+    "monitors": 0,
+    "vehicles": 10000,
+    "shards": 6,
+    "rampSeconds": 20,
+    "warmupSeconds": 30,
+    "windowSeconds": 120,
+    "gateways": 1
+  },
+  "environment": {
+    "host": {
+      "cpu": "Apple M4 Pro",
+      "logicalCores": 12,
+      "performanceCores": 8,
+      "efficiencyCores": 4,
+      "memoryBytes": 25769803776,
+      "os": "macOS 26.5.2 (25F84)"
+    },
+    "docker": {
+      "serverVersion": "29.8.2",
+      "operatingSystem": "OrbStack",
+      "kernel": "7.2.12-orbstack-00394-gbecdd6130068",
+      "cpus": 12,
+      "memoryBytes": 12599218176,
+      "runningContainers": 31
+    },
+    "versions": {
+      "node": "v26.14.0",
+      "postgres": "PostgreSQL 18.7 (Ubuntu 18.7-1.pgdg22.04+5) on aarch64-unknown-linux-gnu, compiled by gcc (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0, 64-bit",
+      "postgis": "3.7.0",
+      "timescaledbAvailable": "2.32.3",
+      "redis": "8.12.2",
+      "k6": "k6 v2.4.0 (commit/dd9395906d, go1.27.3, linux/arm64)"
+    },
+    "git": {
+      "commit": "3f73a96",
+      "dirty": true
+    }
+  },
+  "gatewayEnvironment": [
+    {
+      "index": 1,
+      "FANOUT_MODE": "fleet",
+      "SSE_ENABLED": "true"
+    }
+  ],
+  "window": {
+    "fromMs": 1797181759544,
+    "toMs": 1797181879718,
+    "seconds": 120.174
+  },
+  "services": {
+    "api": {
+      "seconds": 120.172,
+      "cpuCores": 0.16310373464700595,
+      "rxBytesPerSecond": 1199280.8640947975,
+      "txBytesPerSecond": 1924315.7557500915,
+      "replicaCpuCores": [
+        0.16310373464700595
+      ]
+    },
+    "gateway": {
+      "seconds": 120.178,
+      "cpuCores": 0.009856853999900148,
+      "rxBytesPerSecond": 139.4265173326233,
+      "txBytesPerSecond": 3171.944948326649,
+      "replicaCpuCores": [
+        0.009856853999900148
+      ]
+    },
+    "redis": {
+      "seconds": 120.176,
+      "cpuCores": 0.1505113000931996,
+      "rxBytesPerSecond": 3097829.8412328586,
+      "txBytesPerSecond": 1694808.9052722673,
+      "replicaCpuCores": [
+        0.1505113000931996
+      ]
+    },
+    "worker": {
+      "seconds": 120.176,
+      "cpuCores": 0.1505472307282652,
+      "rxBytesPerSecond": 1442975.8520836106,
+      "txBytesPerSecond": 1963496.7464385568,
+      "replicaCpuCores": [
+        0.1505472307282652
+      ]
+    },
+    "postgres": {
+      "seconds": 120.17,
+      "cpuCores": 0.13330196388449633,
+      "rxBytesPerSecond": 212295.88915702753,
+      "txBytesPerSecond": 869.418324040942,
+      "replicaCpuCores": [
+        0.13330196388449633
+      ]
+    }
+  },
+  "systemUnderTestCpuCores": 0.3234718887401057,
+  "gateway": {
+    "tracking_ws_messages_sent_total": {
+      "type=\"snapshot\"": 0,
+      "type=\"position\"": 0,
+      "type=\"vehicle_offline\"": 0,
+      "type=\"vehicle_online\"": 0,
+      "type=\"unsubscribed\"": 0,
+      "type=\"error\"": 0
+    },
+    "tracking_ws_messages_dropped_total": {
+      "reason=\"superseded\"": 0,
+      "reason=\"unsubscribed\"": 0,
+      "reason=\"slow_client\"": 0,
+      "reason=\"connection_closed\"": 0
+    },
+    "tracking_ws_bytes_sent_total": {
+      "total": 0
+    },
+    "tracking_ws_connections_active": {
+      "total": 0
+    },
+    "tracking_sse_messages_sent_total": {
+      "type=\"snapshot\"": 0,
+      "type=\"position\"": 0,
+      "type=\"vehicle_offline\"": 0,
+      "type=\"vehicle_online\"": 0,
+      "type=\"unsubscribed\"": 0,
+      "type=\"error\"": 0
+    },
+    "tracking_sse_messages_dropped_total": {
+      "reason=\"superseded\"": 0,
+      "reason=\"unsubscribed\"": 0,
+      "reason=\"slow_client\"": 0,
+      "reason=\"connection_closed\"": 0
+    },
+    "tracking_sse_bytes_sent_total": {
+      "total": 0
+    },
+    "tracking_sse_connections_active": {
+      "total": 0
+    },
+    "tracking_e2e_latency_seconds_count": {
+      "total": 0
+    },
+    "tracking_e2e_latency_seconds_sum": {
+      "total": 0
+    },
+    "replicaConnections": {
+      "1": 0
+    }
+  },
+  "gatewayReplicaConnectionsAtStart": {
+    "1": 0
+  },
+  "client": null,
+  "clientExit": null,
+  "ingest": {
+    "iterations": 400001,
+    "droppedIterations": 0,
+    "httpReqFailedRate": 0,
+    "httpReqDurationMs": {
+      "p95": 1.272893,
+      "p99": 2.285854
+    }
+  },
+  "ingestExit": {
+    "code": 0,
+    "stderr": " Container vt-k6-stream-none-r3-20261213T170806 Creating \n Container vt-k6-stream-none-r3-20261213T170806 Created \ntime=\"2026-12-13T17:08:14Z\" level=info msg=\"{\\\"event\\\":\\\"segments\\\",\\\"startedAt\\\":1797181694760,\\\"segments\\\":[{\\\"name\\\":\\\"steady_10000\\\",\\\"from\\\":30,\\\"to\\\":200}]}\" source=console\n"
+  },
+  "validation": {
+    "valid": true,
+    "problems": []
+  }
+}

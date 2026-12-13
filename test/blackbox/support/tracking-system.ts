@@ -1,11 +1,16 @@
 import { randomBytes } from 'node:crypto';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeAll } from 'vitest';
 import { signAttendantToken, signHs256Jwt } from './attendant-token.js';
 import { TrackingApi } from './http-client.js';
 import { startInfrastructure, type Infrastructure } from './infrastructure.js';
 import { Monitor } from './monitor.js';
+import { SseMonitor, type SseResponse, sseUrl } from './sse-monitor.js';
 import { createRegistry, type FleetLayout, type RegisteredVehicle, type Registry } from './registry.js';
 import { findFreePort, ServiceProcess } from './service-process.js';
+
+const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 
 export const testTimings = {
   offlineAfterMs: 3_000,
@@ -20,6 +25,7 @@ export interface TrackingSystemOptions {
   fleets: FleetLayout;
   gateways?: number;
   environment?: Record<string, string>;
+  extraApis?: Record<string, string>;
 }
 
 interface RunningSystem {
@@ -28,6 +34,7 @@ interface RunningSystem {
   api: ServiceProcess;
   worker: ServiceProcess;
   gateways: ServiceProcess[];
+  extraApis: Map<string, ServiceProcess>;
   attendantSecret: string;
 }
 
@@ -58,20 +65,26 @@ async function startSystem(options: TrackingSystemOptions, registry: Registry): 
     gateways.push(new ServiceProcess('gateway', processName('gateway', index), await findFreePort(), environment));
   }
 
+  const extraApis = new Map<string, ServiceProcess>();
+  for (const [name, entryPoint] of Object.entries(options.extraApis ?? {})) {
+    extraApis.set(name, new ServiceProcess('api', processName(`api-${name}`), await findFreePort(), environment, resolve(projectRoot, entryPoint)));
+  }
+  const everyProcess = [api, worker, ...gateways, ...extraApis.values()];
+
   try {
     await api.start();
-    await Promise.all([worker.start(), ...gateways.map((gateway) => gateway.start())]);
+    await Promise.all([worker.start(), ...gateways.map((gateway) => gateway.start()), ...[...extraApis.values()].map((extra) => extra.start())]);
   } catch (error) {
-    await Promise.allSettled([api.kill(), worker.kill(), ...gateways.map((gateway) => gateway.kill())]);
+    await Promise.allSettled(everyProcess.map((process) => process.kill()));
     await infrastructure.stop();
     throw error;
   }
-  return { infrastructure, registry, api, worker, gateways, attendantSecret };
+  return { infrastructure, registry, api, worker, gateways, extraApis, attendantSecret };
 }
 
 export class TrackingSystemHandle {
   private running: RunningSystem | undefined;
-  private readonly openMonitors = new Set<Monitor>();
+  private readonly openMonitors = new Set<{ close(): Promise<void> }>();
   readonly registry: Registry;
 
   constructor(readonly options: TrackingSystemOptions) {
@@ -87,6 +100,22 @@ export class TrackingSystemHandle {
 
   get api(): TrackingApi {
     return new TrackingApi(this.system.api.baseUrl);
+  }
+
+  extraApi(name: string): TrackingApi {
+    const extra = this.system.extraApis.get(name);
+    if (extra === undefined) {
+      throw new Error(`no extra api named ${name}`);
+    }
+    return new TrackingApi(extra.baseUrl);
+  }
+
+  extraApiProcess(name: string): ServiceProcess {
+    const extra = this.system.extraApis.get(name);
+    if (extra === undefined) {
+      throw new Error(`no extra api named ${name}`);
+    }
+    return extra;
   }
 
   get apiProcess(): ServiceProcess {
@@ -138,6 +167,26 @@ export class TrackingSystemHandle {
     return monitor;
   }
 
+  async connectSseMonitor(token: string, fleetIds: string[], options: { gateway?: number } = {}): Promise<SseMonitor> {
+    const monitor = await SseMonitor.connect(sseUrl(this.gatewayBaseUrl(options.gateway), token, fleetIds.join(',')));
+    this.openMonitors.add(monitor);
+    return monitor;
+  }
+
+  async sseRejection(token: string | undefined, fleetIds: string | undefined, options: { gateway?: number } = {}): Promise<SseResponse | undefined> {
+    const { monitor, rejected } = await SseMonitor.open(sseUrl(this.gatewayBaseUrl(options.gateway), token, fleetIds));
+    await monitor?.close();
+    return rejected;
+  }
+
+  private gatewayBaseUrl(index = 0): string {
+    const gateway = this.system.gateways[index];
+    if (gateway === undefined) {
+      throw new Error(`gateway ${String(index)} is not running`);
+    }
+    return gateway.baseUrl;
+  }
+
   async start(): Promise<void> {
     this.running = await startSystem(this.options, this.registry);
   }
@@ -154,7 +203,7 @@ export class TrackingSystemHandle {
     if (running === undefined) {
       return;
     }
-    await Promise.allSettled([running.api.stop(), running.worker.stop(), ...running.gateways.map((gateway) => gateway.stop())]);
+    await Promise.allSettled([running.api.stop(), running.worker.stop(), ...running.gateways.map((gateway) => gateway.stop()), ...[...running.extraApis.values()].map((extra) => extra.stop())]);
     await running.infrastructure.stop();
   }
 }

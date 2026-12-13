@@ -53,7 +53,7 @@ async function bootstrap(): Promise<void> {
   const app = await NestFactory.create<NestFastifyApplication>(roleModule(config, logger), adapter);
   app.useGlobalFilters(new ErrorEnvelopeFilter(logger));
   app.enableShutdownHooks(['SIGTERM', 'SIGINT']);
-  await app.listen({ port: config.PORT, host: '0.0.0.0' });
+  await app.listen({ port: config.PORT, host: '0.0.0.0', backlog: config.HTTP_LISTEN_BACKLOG });
   logger.info({ port: config.PORT }, 'listening');
 }
 

@@ -1,0 +1,101 @@
+{
+  "runId": "drain-pilot-row-20261213T123543",
+  "label": "pilot-row",
+  "mode": "row",
+  "positions": 200000,
+  "vehicles": 10000,
+  "killAt": null,
+  "environment": {
+    "host": {
+      "cpu": "Apple M4 Pro",
+      "logicalCores": 12,
+      "performanceCores": 8,
+      "efficiencyCores": 4,
+      "memoryBytes": 25769803776,
+      "os": "macOS 26.5.2 (25F84)"
+    },
+    "docker": {
+      "serverVersion": "29.8.2",
+      "operatingSystem": "OrbStack",
+      "kernel": "7.2.12-orbstack-00394-gbecdd6130068",
+      "cpus": 12,
+      "memoryBytes": 12599218176,
+      "runningContainers": 31
+    },
+    "versions": {
+      "node": "v26.14.0",
+      "postgres": "PostgreSQL 18.7 (Ubuntu 18.7-1.pgdg22.04+5) on aarch64-unknown-linux-gnu, compiled by gcc (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0, 64-bit",
+      "postgis": "3.7.0",
+      "timescaledbAvailable": "2.32.3",
+      "redis": "8.12.2",
+      "k6": "k6 v2.4.0 (commit/dd9395906d, go1.27.3, linux/arm64)"
+    },
+    "git": {
+      "commit": "3f73a96",
+      "dirty": true
+    },
+    "postgresSettings": {
+      "checkpoint_timeout": "300s",
+      "fsync": "on",
+      "full_page_writes": "on",
+      "max_wal_size": "1024MB",
+      "shared_buffers": "3843848kB",
+      "shared_preload_libraries": "timescaledb,pg_textsearch",
+      "synchronous_commit": "on",
+      "wal_compression": "off",
+      "wal_level": "replica",
+      "work_mem": "8010kB"
+    }
+  },
+  "preload": {
+    "exitCode": 0,
+    "seconds": 10.207,
+    "streamLength": 200000,
+    "groups": {
+      "history": {
+        "pending": 0,
+        "lag": 200000
+      },
+      "realtime": {
+        "pending": 0,
+        "lag": 200000
+      }
+    }
+  },
+  "drain": {
+    "startCommandToFirstRowSeconds": 1.829,
+    "startCommandToAllRowsSeconds": 273.912,
+    "window": {
+      "fromMs": 1797165387687,
+      "toMs": 1797165608480,
+      "rows": 160000,
+      "rowsPerSecond": 724.6606550026495,
+      "cpuSeconds": {
+        "postgres": 35.937318587301434,
+        "worker": 14.273473000000001
+      },
+      "cpuMsPerThousandRows": {
+        "postgres": 224.60824117063396,
+        "worker": 89.20920625000001
+      }
+    },
+    "batches": 400,
+    "averageBatchSize": 500,
+    "writeSecondsTotal": 271.6624504809999,
+    "walBytesPerRow": 334.16588,
+    "writeTransactions": 200018,
+    "tableBytes": 33374208,
+    "redisCpuSeconds": 4.227535999999873,
+    "postgresCpuSamples": 1093
+  },
+  "validation": {
+    "writeModeInContainer": "row",
+    "preloadedHistoryLag": 200000,
+    "rowsInTable": 200000,
+    "deadLetters": 0,
+    "historyPendingAfter": 0,
+    "historyLagAfter": 0,
+    "timedOut": false,
+    "valid": true
+  }
+}

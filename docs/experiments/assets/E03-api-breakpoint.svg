@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="380" viewBox="0 0 600 380" font-family="Helvetica, Arial, sans-serif">
+<rect width="600" height="380" fill="#ffffff"/>
+<text x="72" y="28" font-size="17" font-weight="bold" fill="#222">E03a: vazão da api com uma e duas réplicas, mediana de 3</text>
+<rect x="72" y="40" width="12" height="12" fill="#4C78A8"/>
+<text x="90" y="50" font-size="13" fill="#333">1 réplica</text>
+<rect x="179" y="40" width="12" height="12" fill="#F58518"/>
+<text x="197" y="50" font-size="13" fill="#333">2 réplicas</text>
+<line x1="72" y1="324.0" x2="576" y2="324.0" stroke="#e3e3e3"/>
+<text x="64" y="328.0" font-size="12" fill="#555" text-anchor="end">0 req/s</text>
+<line x1="72" y1="237.3" x2="576" y2="237.3" stroke="#e3e3e3"/>
+<text x="64" y="241.3" font-size="12" fill="#555" text-anchor="end">10.000 req/s</text>
+<line x1="72" y1="150.7" x2="576" y2="150.7" stroke="#e3e3e3"/>
+<text x="64" y="154.7" font-size="12" fill="#555" text-anchor="end">20.000 req/s</text>
+<line x1="72" y1="64.0" x2="576" y2="64.0" stroke="#e3e3e3"/>
+<text x="64" y="68.0" font-size="12" fill="#555" text-anchor="end">30.000 req/s</text>
+<rect class="bar" x="134.0" y="168.5" width="60.0" height="155.45" fill="#4C78A8"/>
+<text x="164.0" y="162.5" font-size="12" fill="#222" text-anchor="middle">17.937 req/s</text>
+<rect class="bar" x="198.0" y="134.2" width="60.0" height="189.83" fill="#F58518"/>
+<text x="228.0" y="128.2" font-size="12" fill="#222" text-anchor="middle">21.903 req/s</text>
+<text x="198.0" y="346" font-size="13" fill="#333" text-anchor="middle">Último ponto saudável</text>
+<rect class="bar" x="386.0" y="159.9" width="60.0" height="164.12" fill="#4C78A8"/>
+<text x="416.0" y="153.9" font-size="12" fill="#222" text-anchor="middle">18.937 req/s</text>
+<rect class="bar" x="450.0" y="125.5" width="60.0" height="198.49" fill="#F58518"/>
+<text x="480.0" y="119.5" font-size="12" fill="#222" text-anchor="middle">22.903 req/s</text>
+<text x="450.0" y="346" font-size="13" fill="#333" text-anchor="middle">Quebra</text>
+<line x1="72" y1="324" x2="576" y2="324" stroke="#999"/>
+</svg>

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="380" viewBox="0 0 560 380" font-family="Helvetica, Arial, sans-serif">
+<rect width="560" height="380" fill="#ffffff"/>
+<text x="72" y="28" font-size="17" font-weight="bold" fill="#222">E07: CPU da api por requisição a 2.000 req/s, mediana de 3</text>
+<rect x="72" y="40" width="12" height="12" fill="#4C78A8"/>
+<text x="90" y="50" font-size="13" fill="#333">nest-fastify</text>
+<rect x="201" y="40" width="12" height="12" fill="#F58518"/>
+<text x="219" y="50" font-size="13" fill="#333">fastify</text>
+<rect x="294" y="40" width="12" height="12" fill="#54A24B"/>
+<text x="312" y="50" font-size="13" fill="#333">nest-express</text>
+<line x1="72" y1="324.0" x2="536" y2="324.0" stroke="#e3e3e3"/>
+<text x="64" y="328.0" font-size="12" fill="#555" text-anchor="end">0 µs</text>
+<line x1="72" y1="194.0" x2="536" y2="194.0" stroke="#e3e3e3"/>
+<text x="64" y="198.0" font-size="12" fill="#555" text-anchor="end">50 µs</text>
+<line x1="72" y1="64.0" x2="536" y2="64.0" stroke="#e3e3e3"/>
+<text x="64" y="68.0" font-size="12" fill="#555" text-anchor="end">100 µs</text>
+<rect class="bar" x="208.0" y="116.6" width="60.0" height="207.35" fill="#4C78A8"/>
+<text x="238.0" y="110.6" font-size="12" fill="#222" text-anchor="middle">79,8 µs</text>
+<rect class="bar" x="272.0" y="123.0" width="60.0" height="200.98" fill="#F58518"/>
+<text x="302.0" y="117.0" font-size="12" fill="#222" text-anchor="middle">77,3 µs</text>
+<rect class="bar" x="336.0" y="78.6" width="60.0" height="245.44" fill="#54A24B"/>
+<text x="366.0" y="72.6" font-size="12" fill="#222" text-anchor="middle">94,4 µs</text>
+<text x="304.0" y="346" font-size="13" fill="#333" text-anchor="middle">CPU por requisição</text>
+<line x1="72" y1="324" x2="536" y2="324" stroke="#999"/>
+</svg>

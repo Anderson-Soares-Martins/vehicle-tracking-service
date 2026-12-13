@@ -1,7 +1,7 @@
 # ADR-014: Bibliotecas de runtime e constantes ainda não medidas
 
 - **Status:** aceita
-- **Data:** 2026-12-11 (Fase 2), revisada na Fase 4 com a medição de três constantes
+- **Data:** 2026-12-11 (Fase 2), revisada na Fase 4 com a medição de três constantes e na Fase 5 com o `backlog` do `listen`
 
 ## Contexto
 
@@ -27,7 +27,7 @@ Na Fase 2, todas eram **não medidas**. A Fase 4 mediu as três que pesam sob ca
 
 | Constante | Valor | Onde | Por quê |
 | --- | --- | --- | --- |
-| Timeout de comando Redis | 1 s | `src/infra/redis.ts` | Passar de 1 s indica Redis fora ou travado, e a api responde 503 em vez de segurar a requisição. **Medido:** o comando mais lento que o serviço manda levou 107 ms, e a média fica em microssegundos. |
+| Timeout de comando Redis | 1 s | `src/infra/redis.ts` | Passar de 1 s indica Redis fora ou travado, e a api responde 503 em vez de segurar a requisição. **Medido:** o comando mais lento que o serviço manda levou 107 ms, e a média fica em microssegundos. O relógio corre no processo, então um event loop congestionado também dispara o timeout ([Medido na Fase 5](#medido-na-fase-5)). |
 | Guarda da leitura bloqueante | 5 s | `src/infra/redis.ts` | Maior que o maior `BLOCK` usado (1 s), para só cortar uma conexão de fato perdida. |
 | Espera da reconexão Redis | 100 ms × tentativa, até 1 s | `src/infra/redis.ts` | Volta rápido de uma queda curta, sem martelar o Redis numa queda longa. |
 | Espera do `QUIT` ao desligar | 500 ms | `src/infra/redis.ts` | Com o Redis fora, o `QUIT` nunca responde. Depois disso a conexão é cortada. |
@@ -46,6 +46,7 @@ Na Fase 2, todas eram **não medidas**. A Fase 4 mediu as três que pesam sob ca
 | Espera do gateway ao desligar | 1 s | `src/gateway/stream-server.ts` | Tempo para o fechamento com 1001 chegar ao cliente antes de cortar a conexão. |
 | Mensagem do cliente no WS | 4 KiB | `src/gateway/stream-server.ts` | Já fixado no [protocolo](../websocket-protocol.md). Uma assinatura de 50 frotas com ids de 64 caracteres, o máximo, tem cerca de 3,4 KiB. |
 | Corpo HTTP fora da ingestão | 64 KiB | `src/main.ts` | Nenhuma outra rota recebe corpo. É o mesmo limite padrão da ingestão. |
+| Fila de conexões do `listen` | 511, o padrão do Node | `src/main.ts`, trocável por `HTTP_LISTEN_BACKLOG` | **Medido no [E09](../experiments/E09-listen-backlog.md):** com 4.096, os resets e a espera de 1 s para conectar somem, mas a duração da requisição no pico piora 3,6 vezes. O padrão fica. |
 
 ## Medido na Fase 4
 
@@ -62,6 +63,19 @@ Como ler:
 - **Redis.** Os tempos são do `INFO commandstats` acumulado desde a subida do Redis, que inclui a bateria inteira, as execuções refeitas e os resets do runner ([`raw/redis/`](../experiments/raw/redis/commandstats-after-battery.txt)). Eles contam só a execução dentro do Redis, sem a ida e a volta pela rede. A ida e a volta está dentro do p99 da requisição na api.
 - **Falhas registradas.** O `INFO` também registra 1.948 `EVALSHA` com falha e 1.948 `EVAL`. Isso combina com o ioredis reenviando o script quando o Redis não o conhece (`NOSCRIPT`), mas não foi investigado.
 - **Pool do Postgres.** As 10 conexões não foram medidas: o worker grava um lote por vez, e nenhum teste de carga exercita as consultas de histórico.
+
+## Medido na Fase 5
+
+O [E09](../experiments/E09-listen-backlog.md) comparou a fila de conexões da api com 511 e com 4.096, no pico de volta do túnel. Mediana de 3 execuções por braço:
+
+| Medida | 511 | 4.096 |
+| --- | ---: | ---: |
+| `ListenOverflows` | 4.749 | 0 |
+| Conexões resetadas | 58 | 0 |
+| Conexão p95 | 1.054 ms | 7,8 ms |
+| Duração p95 | 454,5 ms | 1.621,6 ms |
+
+Com 4.096, a espera sai do kernel e entra no processo. Numa das quatro execuções desse braço, 245 requisições esperaram mais de 1 s pela resposta do Redis e receberam 503, embora as posições já estivessem na fila. O slowlog do Redis não registrou nenhum comando do serviço acima de 10 ms nesse instante, então o atraso foi no processo da api, não no Redis. O timeout de 1 s não mudou. Com o `backlog` padrão, que é o que fica, nenhuma das três execuções teve esse 503: aceitas e gravadas bateram.
 
 ## Consequências
 

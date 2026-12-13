@@ -1,0 +1,22 @@
+Leitura do /metrics e do log da api logo depois da execução ingest-spike-backlog4096-r3-20261213T122101, em 2026-12-13, antes da execução seguinte recriar o container.
+
+Comando: curl -s http://127.0.0.1:3100/metrics | grep -E '^tracking_ingest_request_duration_seconds_count|^tracking_positions_received_total|^process_start_time'
+
+process_start_time_seconds{role="api"} 1797164465
+tracking_positions_received_total{status="accepted",role="api"} 285300
+tracking_positions_received_total{status="duplicate",role="api"} 0
+tracking_positions_received_total{status="rejected",role="api"} 0
+tracking_ingest_request_duration_seconds_count{role="api",code="202"} 4755
+tracking_ingest_request_duration_seconds_count{role="api",code="503"} 245
+
+Comando: docker compose -p vehicle-tracking logs api --since 2026-12-13T12:21:00Z | grep -v '"level":30'
+
+Todas as linhas de aviso eram iguais a esta, com horários entre 12:21:13.751 e 12:21:13.774 UTC:
+{"level":"warn","role":"api","dependency":"redis","err":"Command timed out","route":"/v1/positions","msg":"request failed because a dependency is unavailable"}
+
+Reconciliação da execução: 285.300 aceitas no k6, 285.300 aceitas na api, 300.000 linhas no Postgres.
+As 245 requisições com 503 levavam 60 posições cada: 245 × 60 = 14.700 = 300.000 − 285.300.
+
+Comando, rodado depois da bateria: docker compose -p vehicle-tracking exec -T redis redis-cli slowlog get 49
+O Redis registra comandos acima de 10 ms (slowlog-log-slower-than 10000). Entre 12:21:01 e 12:22:46 UTC, as únicas entradas são FLUSHALL do runner (12:21:03, 32,1 ms; 12:22:46, 36,7 ms). Nenhum comando do serviço passou de 10 ms no pico das 12:21:13.
+Logo, o atraso de mais de 1 s não foi de execução no Redis: foi entre o envio e a leitura da resposta no processo da api.

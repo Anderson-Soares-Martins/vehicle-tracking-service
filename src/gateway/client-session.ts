@@ -17,6 +17,7 @@ const snapshotRetryDelaysMs = [100, 200, 500, 1_000, 2_000];
 
 export class ClientSession implements FleetListener {
   private readonly subscriptions = new Map<string, FleetSubscription>();
+  private readonly broadcastOnly = new Map<string, FleetSubscription>();
   private work: Promise<void> = Promise.resolve();
   private closed = false;
   alive = true;
@@ -45,7 +46,7 @@ export class ClientSession implements FleetListener {
   }
 
   onFleetEvent(event: FleetEvent): void {
-    const subscription = this.subscriptions.get(event.fleetId);
+    const subscription = this.subscriptions.get(event.fleetId) ?? this.broadcastSubscription(event.fleetId);
     if (subscription === undefined) {
       return;
     }
@@ -70,6 +71,19 @@ export class ClientSession implements FleetListener {
     this.outbox.dispose();
     this.hub.unregister(this);
     this.subscriptions.clear();
+    this.broadcastOnly.clear();
+  }
+
+  private broadcastSubscription(fleetId: string): FleetSubscription | undefined {
+    if (!this.hub.broadcast || !this.attendant.fleetIds.has(fleetId)) {
+      return undefined;
+    }
+    let subscription = this.broadcastOnly.get(fleetId);
+    if (subscription === undefined) {
+      subscription = { live: true, held: [], newestRecordedAt: new Map() };
+      this.broadcastOnly.set(fleetId, subscription);
+    }
+    return subscription;
   }
 
   private enqueue(task: () => Promise<void>): void {

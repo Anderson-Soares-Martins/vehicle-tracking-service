@@ -1,5 +1,8 @@
 import WebSocket from 'ws';
-import type { MessageOfType, PositionMessage, ServerMessage, ServerMessageType } from './contract.js';
+import type { ServerMessage } from './contract.js';
+import { MessageCollector } from './message-collector.js';
+
+export type { WaitOptions } from './message-collector.js';
 
 export class UpgradeRejectedError extends Error {
   constructor(readonly status: number) {
@@ -10,16 +13,6 @@ export class UpgradeRejectedError extends Error {
 export interface CloseEvent {
   code: number;
   reason: string;
-}
-
-export interface WaitOptions {
-  after?: number;
-  timeoutMs?: number;
-}
-
-interface Waiter {
-  matches(message: ServerMessage): boolean;
-  resolve(message: ServerMessage): void;
 }
 
 export function rawDataToText(data: WebSocket.RawData): string {
@@ -54,14 +47,13 @@ export function upgradeStatus(streamUrl: string, token: string | undefined): Pro
   });
 }
 
-export class Monitor {
-  readonly messages: ServerMessage[] = [];
+export class Monitor extends MessageCollector {
   readonly closed: Promise<CloseEvent>;
-  private readonly waiters = new Set<Waiter>();
   private pings = 0;
   private readonly pingWaiters = new Set<() => void>();
 
   private constructor(private readonly socket: WebSocket) {
+    super();
     this.closed = new Promise((resolveClose) => {
       socket.once('close', (code, reason) => {
         resolveClose({ code, reason: reason.toString() });
@@ -71,14 +63,7 @@ export class Monitor {
       if (isBinary) {
         return;
       }
-      const message = JSON.parse(rawDataToText(data)) as ServerMessage;
-      this.messages.push(message);
-      for (const waiter of this.waiters) {
-        if (waiter.matches(message)) {
-          this.waiters.delete(waiter);
-          waiter.resolve(message);
-        }
-      }
+      this.record(JSON.parse(rawDataToText(data)) as ServerMessage);
     });
     socket.on('ping', () => {
       this.pings += 1;
@@ -115,10 +100,6 @@ export class Monitor {
     return this.pings;
   }
 
-  mark(): number {
-    return this.messages.length;
-  }
-
   send(message: unknown): void {
     this.socket.send(typeof message === 'string' ? message : JSON.stringify(message));
   }
@@ -129,43 +110,6 @@ export class Monitor {
 
   unsubscribe(fleetIds: string[]): void {
     this.send({ type: 'unsubscribe', fleetIds });
-  }
-
-  received<K extends ServerMessageType>(type: K, after = 0): MessageOfType<K>[] {
-    return this.messages.slice(after).filter((message): message is MessageOfType<K> => message.type === type);
-  }
-
-  positionsOf(vehicleId: string, after = 0): PositionMessage[] {
-    return this.received('position', after).filter((message) => message.vehicleId === vehicleId);
-  }
-
-  waitFor<K extends ServerMessageType>(
-    type: K,
-    predicate: (message: MessageOfType<K>) => boolean = () => true,
-    options: WaitOptions = {},
-  ): Promise<MessageOfType<K>> {
-    const timeoutMs = options.timeoutMs ?? 5_000;
-    const matches = (message: ServerMessage): message is MessageOfType<K> =>
-      message.type === type && predicate(message as MessageOfType<K>);
-    const existing = this.messages.slice(options.after ?? 0).find(matches);
-    if (existing !== undefined) {
-      return Promise.resolve(existing);
-    }
-    return new Promise((resolveMessage, reject) => {
-      const waiter: Waiter = {
-        matches,
-        resolve: (message) => {
-          clearTimeout(timer);
-          resolveMessage(message as MessageOfType<K>);
-        },
-      };
-      const timer = setTimeout(() => {
-        this.waiters.delete(waiter);
-        const seen = this.messages.map((message) => message.type).join(', ') || 'nothing';
-        reject(new Error(`no matching ${type} message within ${String(timeoutMs)} ms (received so far: ${seen})`));
-      }, timeoutMs);
-      this.waiters.add(waiter);
-    });
   }
 
   waitForPing(timeoutMs = 5_000): Promise<void> {

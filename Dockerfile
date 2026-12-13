@@ -18,6 +18,16 @@ EXPOSE 3000
 ENTRYPOINT ["node_modules/.bin/0x", "--collect-only", "--output-dir", "/profiles/{name}-{pid}", "--"]
 CMD ["node", "dist/main.js"]
 
+FROM dependencies AS experiments
+ENV NODE_ENV=production
+COPY tsconfig.json tsconfig.experiments.json ./
+COPY src ./src
+COPY experiments ./experiments
+RUN npx tsc -p tsconfig.experiments.json
+USER node
+EXPOSE 3000
+CMD ["node", "--enable-source-maps", "dist-experiments/src/main.js"]
+
 FROM nginx:1.30.9-alpine AS map
 COPY web/nginx.conf /etc/nginx/conf.d/default.conf
 COPY web/index.html web/map.js web/map.css /usr/share/nginx/html/

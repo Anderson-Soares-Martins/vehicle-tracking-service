@@ -3,13 +3,13 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { Logger } from '../infra/logger.js';
 import { ApiError, DependencyUnavailableError, serviceUnavailable, unauthorized } from './api-error.js';
 
-interface ValidationIssue {
+export interface ValidationIssue {
   instancePath: string;
   keyword: string;
   params: Record<string, unknown>;
 }
 
-interface FastifyErrorCause {
+export interface FastifyErrorCause {
   code?: string;
   validation?: ValidationIssue[];
   validationContext?: string;
@@ -41,7 +41,7 @@ function describeIssue(issue: ValidationIssue): string {
   }
 }
 
-function invalidBody(cause: FastifyErrorCause): ApiError {
+export function invalidBody(cause: FastifyErrorCause): ApiError {
   if (cause.code === 'FST_ERR_CTP_EMPTY_JSON_BODY') {
     return new ApiError(400, 'invalid_body', 'O corpo da requisição está vazio.');
   }
@@ -101,33 +101,33 @@ export class ErrorEnvelopeFilter implements ExceptionFilter {
     const http = host.switchToHttp();
     const request = http.getRequest<FastifyRequest>();
     const reply = http.getResponse<FastifyReply>();
-    const error = this.toApiError(exception, request);
+    const error = toApiError(exception, request, this.logger);
     if (reply.sent) {
       return;
     }
     void reply.status(error.status).headers(error.headers).send(error.toEnvelope());
   }
+}
 
-  private toApiError(exception: unknown, request: FastifyRequest): ApiError {
-    if (exception instanceof ApiError) {
-      return exception;
-    }
-    if (exception instanceof DependencyUnavailableError) {
-      this.logger.warn(
-        { dependency: exception.dependency, err: (exception.reason as Error).message, route: request.routeOptions.url },
-        'request failed because a dependency is unavailable',
-      );
-      return serviceUnavailable();
-    }
-    const frameworkError = asFrameworkError(exception);
-    if (frameworkError !== undefined) {
-      const error = fromFrameworkError(frameworkError, request);
-      if (error.status >= 500) {
-        this.logger.error({ err: exception, route: request.routeOptions.url }, 'unexpected framework error');
-      }
-      return error;
-    }
-    this.logger.error({ err: exception, route: request.routeOptions.url }, 'unexpected error');
-    return new ApiError(500, 'internal_error', 'Erro interno.');
+export function toApiError(exception: unknown, request: FastifyRequest, logger: Logger): ApiError {
+  if (exception instanceof ApiError) {
+    return exception;
   }
+  if (exception instanceof DependencyUnavailableError) {
+    logger.warn(
+      { dependency: exception.dependency, err: (exception.reason as Error).message, route: request.routeOptions.url },
+      'request failed because a dependency is unavailable',
+    );
+    return serviceUnavailable();
+  }
+  const frameworkError = asFrameworkError(exception);
+  if (frameworkError !== undefined) {
+    const error = fromFrameworkError(frameworkError, request);
+    if (error.status >= 500) {
+      logger.error({ err: exception, route: request.routeOptions.url }, 'unexpected framework error');
+    }
+    return error;
+  }
+  logger.error({ err: exception, route: request.routeOptions.url }, 'unexpected error');
+  return new ApiError(500, 'internal_error', 'Erro interno.');
 }

@@ -176,6 +176,19 @@ services:
       - ./.local:/local:ro
       - ./.local/experiments:/results
 
+  stream-monitors:
+    image: vehicle-tracking-service:local
+    profiles: [load]
+    user: root
+    entrypoint: ["node", "/load/stream-monitors.js"]
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+    volumes:
+      - ./load:/load:ro
+      - ./.local/experiments:/results
+
 volumes:
   postgres-data:
   redis-data:

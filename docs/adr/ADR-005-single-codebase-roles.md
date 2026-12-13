@@ -1,6 +1,6 @@
 # ADR-005: Um único código, com o papel escolhido por `ROLE`
 
-- **Status:** aceita
+- **Status:** aceita; revisada na Fase 5 (2026-12-13), com o [E03](../experiments/E03-instances.md)
 - **Data:** 2026-12-11, revisada na Fase 4 (sem limite de CPU por papel)
 
 ## Contexto
@@ -50,3 +50,21 @@ A especificação pede duas coisas ao mesmo tempo: que a ingestão continue acei
   - a api para de aceitar e termina as requisições em andamento;
   - o worker termina o lote atual e confirma só o que gravou;
   - o gateway fecha as conexões com o código 1001, "indo embora", para os clientes reconectarem em outra instância.
+
+## Revisão na Fase 5: o resultado do E03
+
+O [E03](../experiments/E03-instances.md) subiu uma segunda réplica da api e do gateway, sem mudar código. Medianas de 3 execuções por braço:
+
+| Medida | Uma réplica | Duas réplicas | Razão |
+| --- | ---: | ---: | ---: |
+| api: quebra no breakpoint (req/s oferecidas) | 18.937 | 22.903 | 1,21 |
+| api: CPU somada por aceita, nas mesmas vazões (µs) | 47,4 | 59,6 | 1,26 |
+| gateway: CPU somada com 500 mapas (núcleos) | 0,876 | 0,85 | 0,97 |
+| gateway: p95 até o mapa, por execução (ms) | 92, 8, 13 | 3, 3, 4 | — |
+
+**O que isso diz sobre escalar:**
+
+- **O gateway escala subindo réplicas.** A CPU se divide entre elas, sem custo a mais. O p95 foi menor com duas réplicas em todas as execuções, mas a dispersão com uma não deixa chamar a diferença de distinguível.
+- **A api ganha 21% com a segunda réplica nesta máquina.** O que limita depois disso não foi identificado: o Redis, o gerador de carga, o host ou as paradas do event loop da api. A pendência está no [ADR-002](ADR-002-redis-streams-queue.md#pendência-da-fase-5-o-teto-com-duas-réplicas-da-api).
+- **Duas réplicas da api gastaram 26% mais CPU por requisição** nas mesmas vazões. A causa não foi isolada: o custo por requisição de um processo cai com a vazão dele, e com duas réplicas parte do trabalho vai para os núcleos de eficiência. Para a meta de 2.000 posições/s, uma réplica tem folga de mais de 9 vezes. A segunda réplica serve a disponibilidade antes de servir a vazão.
+- **O limite de CPU por serviço continua sem uso.** O E03 não precisou dele: o teto de uma réplica é o event loop, e não o Docker.

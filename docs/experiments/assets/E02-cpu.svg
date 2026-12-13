@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="620" height="380" viewBox="0 0 620 380" font-family="Helvetica, Arial, sans-serif">
+<rect width="620" height="380" fill="#ffffff"/>
+<text x="72" y="28" font-size="17" font-weight="bold" fill="#222">E02: CPU por 1.000 linhas, N = 4 milhões, mediana de 3</text>
+<rect x="72" y="40" width="12" height="12" fill="#4C78A8"/>
+<text x="90" y="50" font-size="13" fill="#333">batch</text>
+<rect x="150" y="40" width="12" height="12" fill="#F58518"/>
+<text x="168" y="50" font-size="13" fill="#333">copy</text>
+<line x1="72" y1="324.0" x2="596" y2="324.0" stroke="#e3e3e3"/>
+<text x="64" y="328.0" font-size="12" fill="#555" text-anchor="end">0 ms</text>
+<line x1="72" y1="194.0" x2="596" y2="194.0" stroke="#e3e3e3"/>
+<text x="64" y="198.0" font-size="12" fill="#555" text-anchor="end">5 ms</text>
+<line x1="72" y1="64.0" x2="596" y2="64.0" stroke="#e3e3e3"/>
+<text x="64" y="68.0" font-size="12" fill="#555" text-anchor="end">10 ms</text>
+<rect class="bar" x="139.0" y="120.2" width="60.0" height="203.82" fill="#4C78A8"/>
+<text x="169.0" y="114.2" font-size="12" fill="#222" text-anchor="middle">7,8 ms</text>
+<rect class="bar" x="203.0" y="81.3" width="60.0" height="242.73" fill="#F58518"/>
+<text x="233.0" y="75.3" font-size="12" fill="#222" text-anchor="middle">9,3 ms</text>
+<text x="203.0" y="346" font-size="13" fill="#333" text-anchor="middle">Postgres</text>
+<rect class="bar" x="401.0" y="204.2" width="60.0" height="119.84" fill="#4C78A8"/>
+<text x="431.0" y="198.2" font-size="12" fill="#222" text-anchor="middle">4,6 ms</text>
+<rect class="bar" x="465.0" y="205.3" width="60.0" height="118.67" fill="#F58518"/>
+<text x="495.0" y="199.3" font-size="12" fill="#222" text-anchor="middle">4,6 ms</text>
+<text x="465.0" y="346" font-size="13" fill="#333" text-anchor="middle">Worker</text>
+<line x1="72" y1="324" x2="596" y2="324" stroke="#999"/>
+</svg>

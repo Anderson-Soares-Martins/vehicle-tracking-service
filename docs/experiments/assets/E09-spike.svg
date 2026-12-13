@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="380" viewBox="0 0 760 380" font-family="Helvetica, Arial, sans-serif">
+<rect width="760" height="380" fill="#ffffff"/>
+<text x="72" y="28" font-size="17" font-weight="bold" fill="#222">E09: pico de volta do túnel, mediana de 3 execuções</text>
+<rect x="72" y="40" width="12" height="12" fill="#4C78A8"/>
+<text x="90" y="50" font-size="13" fill="#333">backlog 511 (padrão do Node)</text>
+<rect x="316" y="40" width="12" height="12" fill="#F58518"/>
+<text x="334" y="50" font-size="13" fill="#333">backlog 4.096</text>
+<line x1="72" y1="324.0" x2="736" y2="324.0" stroke="#e3e3e3"/>
+<text x="64" y="328.0" font-size="12" fill="#555" text-anchor="end">0 ms</text>
+<line x1="72" y1="259.0" x2="736" y2="259.0" stroke="#e3e3e3"/>
+<text x="64" y="263.0" font-size="12" fill="#555" text-anchor="end">500 ms</text>
+<line x1="72" y1="194.0" x2="736" y2="194.0" stroke="#e3e3e3"/>
+<text x="64" y="198.0" font-size="12" fill="#555" text-anchor="end">1.000 ms</text>
+<line x1="72" y1="129.0" x2="736" y2="129.0" stroke="#e3e3e3"/>
+<text x="64" y="133.0" font-size="12" fill="#555" text-anchor="end">1.500 ms</text>
+<line x1="72" y1="64.0" x2="736" y2="64.0" stroke="#e3e3e3"/>
+<text x="64" y="68.0" font-size="12" fill="#555" text-anchor="end">2.000 ms</text>
+<rect class="bar" x="96.9" y="187.0" width="54.1" height="137.02" fill="#4C78A8"/>
+<text x="124.0" y="181.0" font-size="12" fill="#222" text-anchor="middle">1.054 ms</text>
+<rect class="bar" x="155.0" y="323.0" width="54.1" height="1.02" fill="#F58518"/>
+<text x="182.1" y="317.0" font-size="12" fill="#222" text-anchor="middle">8 ms</text>
+<text x="155.0" y="346" font-size="13" fill="#333" text-anchor="middle">Conexão p95</text>
+<rect class="bar" x="262.9" y="294.3" width="54.1" height="29.69" fill="#4C78A8"/>
+<text x="289.9" y="288.3" font-size="12" fill="#222" text-anchor="middle">228 ms</text>
+<rect class="bar" x="321.0" y="199.8" width="54.1" height="124.21" fill="#F58518"/>
+<text x="348.1" y="193.8" font-size="12" fill="#222" text-anchor="middle">955 ms</text>
+<text x="321.0" y="346" font-size="13" fill="#333" text-anchor="middle">Duração p50</text>
+<rect class="bar" x="428.9" y="264.9" width="54.1" height="59.08" fill="#4C78A8"/>
+<text x="455.9" y="258.9" font-size="12" fill="#222" text-anchor="middle">454 ms</text>
+<rect class="bar" x="487.0" y="113.2" width="54.1" height="210.80" fill="#F58518"/>
+<text x="514.0" y="107.2" font-size="12" fill="#222" text-anchor="middle">1.622 ms</text>
+<text x="487.0" y="346" font-size="13" fill="#333" text-anchor="middle">Duração p95</text>
+<rect class="bar" x="594.9" y="233.6" width="54.1" height="90.37" fill="#4C78A8"/>
+<text x="621.9" y="227.6" font-size="12" fill="#222" text-anchor="middle">695 ms</text>
+<rect class="bar" x="653.0" y="104.0" width="54.1" height="220.00" fill="#F58518"/>
+<text x="680.0" y="98.0" font-size="12" fill="#222" text-anchor="middle">1.692 ms</text>
+<text x="653.0" y="346" font-size="13" fill="#333" text-anchor="middle">Duração p99</text>
+<line x1="72" y1="324" x2="736" y2="324" stroke="#999"/>
+</svg>

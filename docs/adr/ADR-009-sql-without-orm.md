@@ -1,6 +1,6 @@
 # ADR-009: Acesso ao banco com `pg` e SQL, sem ORM
 
-- **Status:** aceita; revisada na Fase 2 (2026-12-11)
+- **Status:** aceita; revisada na Fase 2 (2026-12-11) e na Fase 5, com o E02 (2026-12-13)
 - **Data:** 2026-12-11
 
 ## Contexto
@@ -60,3 +60,18 @@ As regras de schema que valem nos meus projetos continuam aqui:
 - O lock serializa os dois. No `docker compose up` medido, o worker aplicou a `001` e a api, logo depois, viu que não havia nada a aplicar.
 
 O custo aceito: não há migração de volta, e editar um arquivo já aplicado passa despercebido. Uma correção vira um arquivo novo.
+
+## Revisão na Fase 5: o E02 mediu os três modos de gravar
+
+O worker grava de três jeitos, escolhidos por `HISTORY_WRITE_MODE`: `row` (um `INSERT` por posição), `batch` (o `INSERT … SELECT FROM unnest(…)` acima) e `copy` (`COPY` para uma tabela temporária e `INSERT … SELECT` dela, na mesma transação). O [E02](../experiments/E02-history-write-modes.md) mediu os três, com um worker e as posições já na fila:
+
+| Modo | Linhas/s | CPU do Postgres por 1.000 linhas | Comparação |
+| --- | ---: | ---: | --- |
+| `batch` | 53.156 | 7,8 ms | N = 4 milhões, mediana de 3 |
+| `copy` | 45.161 | 9,3 ms | N = 4 milhões, mediana de 3 |
+| `batch` | 70.095 | 5,0 ms | N = 200 mil, mediana de 3 |
+| `row` | 737 | 238 ms | N = 200 mil, mediana de 3 |
+
+**O padrão continua `batch`.** O `copy` só viraria o padrão se gravasse pelo menos 20% mais linhas por segundo sem gastar mais de 10% a mais de CPU do Postgres. Ele gravou 15% menos e gastou 19% mais. O `COPY` não tem `ON CONFLICT`, então precisa da tabela temporária. A explicação provável, que o E02 não isolou, é que esse passo a mais come o que o `COPY` economiza.
+
+O código dos três modos fica, e o `pg-copy-streams` também, porque o modo `copy` ainda existe. Com N = 4 milhões, o `batch` grava cerca de 26 vezes as 2.000 posições/s da carga nominal, com um worker só.

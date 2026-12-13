@@ -24,6 +24,19 @@ export function authenticatedDevice(request: FastifyRequest): Device {
   return device;
 }
 
+export async function authenticateDevice(redis: RedisConnections, authorization: string | undefined): Promise<Device> {
+  const token = bearerToken(authorization);
+  if (token === undefined) {
+    throw unauthorized();
+  }
+  const tokenSha256 = createHash('sha256').update(token).digest('hex');
+  const [vehicleId, fleetId] = await withRedis(() => redis.commands.hmget(deviceTokenKey(tokenSha256), 'vehicleId', 'fleetId'));
+  if (!vehicleId || !fleetId) {
+    throw unauthorized();
+  }
+  return { vehicleId, fleetId };
+}
+
 @Injectable()
 export class DeviceAuthenticator implements OnModuleInit {
   constructor(
@@ -35,21 +48,8 @@ export class DeviceAuthenticator implements OnModuleInit {
     const fastify = this.adapterHost.httpAdapter.getInstance<FastifyInstance>();
     fastify.addHook('onRequest', async (request) => {
       if (request.routeOptions.url === ingestionRoute) {
-        authenticatedDevices.set(request, await this.authenticate(request.headers.authorization));
+        authenticatedDevices.set(request, await authenticateDevice(this.redis, request.headers.authorization));
       }
     });
-  }
-
-  private async authenticate(authorization: string | undefined): Promise<Device> {
-    const token = bearerToken(authorization);
-    if (token === undefined) {
-      throw unauthorized();
-    }
-    const tokenSha256 = createHash('sha256').update(token).digest('hex');
-    const [vehicleId, fleetId] = await withRedis(() => this.redis.commands.hmget(deviceTokenKey(tokenSha256), 'vehicleId', 'fleetId'));
-    if (!vehicleId || !fleetId) {
-      throw unauthorized();
-    }
-    return { vehicleId, fleetId };
   }
 }

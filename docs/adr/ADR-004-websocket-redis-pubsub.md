@@ -1,6 +1,6 @@
 # ADR-004: WebSocket com a lib `ws` e Redis Pub/Sub para escalar o gateway
 
-- **Status:** aceita
+- **Status:** aceita; revisada na Fase 5 (2026-12-13), com o [E01](../experiments/E01-polling-sse-websocket.md), o [E04](../experiments/E04-broadcast-vs-fleet.md) e o [E03](../experiments/E03-instances.md)
 - **Data:** 2026-12-11
 
 ## Contexto
@@ -40,3 +40,31 @@ Polling e SSE serão implementados atrás de uma configuração, só para o E01 
 - O mapa nunca "volta no tempo": o worker só publica o que avançou a última posição ([ADR-011](ADR-011-last-position-and-offline.md)).
 - A latência de ponta a ponta é medida em dois pontos: no gateway, no momento do envio (`tracking_e2e_latency_seconds`), e no cliente, pela página do mapa.
 - Em Redis Cluster, o Pub/Sub comum é repassado a todos os nós. A alternativa nesse caso é o Pub/Sub particionado (`SPUBLISH`/`SSUBSCRIBE`), que fica registrada para produção.
+
+## Revisão na Fase 5: o resultado do E01 e do E04
+
+O [E01](../experiments/E01-polling-sse-websocket.md) mediu as três formas com 500 mapas, 50 por frota, e 10.000 veículos mandando a cada 5 s. Medianas de 3 execuções:
+
+| Medida | WebSocket | SSE | Polling a cada 5 s |
+| --- | ---: | ---: | ---: |
+| CPU de api + gateway + Redis, menos a base (núcleos) | 0,81 | 0,83 | 0,26 |
+| MB/s recebidos pelos mapas, com cabeçalhos | 23,4 | 24,3 | 20,2 |
+| p95 até o mapa (ms) | 6 | 5 | 4.754 |
+| Requisições/s | 0 | 0 | 100 |
+
+**Decisão: o WebSocket continua o padrão, com assinatura por frota.**
+
+- **O SSE gastou o mesmo que o WebSocket,** dentro da dispersão. A regra pedia pelo menos 20% menos CPU. O código do SSE fica atrás de `SSE_ENABLED`, desligado.
+- **O polling foi o mais barato para o servidor,** com 67% menos CPU que o WebSocket, e o mais lento: p95 de 4,75 s. Não é candidato a padrão, porque não cumpre a meta de 1 s por construção. Fica documentado como alternativa para quem aceita segundos de atraso.
+- **A assinatura por frota fica.** No [E04](../experiments/E04-broadcast-vs-fleet.md), com 50 mapas, mandar toda frota do token a todo mapa custou 5,47 vezes a CPU do gateway e 10 vezes os bytes, contra o limite de 20%. O modo `broadcast` fica só como flag de experimento (`FANOUT_MODE`).
+
+**Duas previsões das opções consideradas que os números corrigem.** O texto original fica acima, como foi escrito.
+
+- **A opção 1 estimava ≈ 14 MB/s para o polling.** Medido na interface dos mapas, com todos os cabeçalhos, foram 20,2 MB/s.
+- **A opção 3 dava ao WebSocket a vantagem de 2 a 4 bytes de frame, contra centenas de bytes de cabeçalho HTTP no polling.** Por posição, o polling trafegou menos: 202 bytes, contra 234 do WebSocket. O frame é pequeno, mas cada mensagem do WebSocket saiu, ao que tudo indica, no seu próprio pacote, com uns 66 bytes de cabeçalho Ethernet, IP e TCP. O polling divide os cabeçalhos entre as 1.000 posições de uma resposta.
+
+**O que o custo do gateway mostra.** No E04, o gateway gastou perto de 7 µs de CPU por mensagem enviada. Na mesma vazão de 100.000 mensagens/s, a CPU dele foi parecida com 50 mapas (E04) e com 500 (E01): o que pesa é o número de mensagens, e não o de conexões. O profiling da Fase 4 já apontava a escrita no socket ([profiling](../experiments/profiling.md#gateway-com-500-monitores)). Juntar as posições de um intervalo numa mensagem, ou usar `cork()` no socket durante um lote, cortaria ao mesmo tempo a CPU e os bytes por posição. Isso não foi medido e fica como o próximo passo, antes de qualquer troca de formato (o E05, MessagePack, não foi feito por esse motivo).
+
+**Mais gateways ([E03b](../experiments/E03-instances.md#e03b-dois-gateways-dividem-a-cpu)).** Com os mesmos 500 mapas divididos entre dois gateways, cada um assinando todas as frotas, a CPU somada ficou igual à de um gateway só (razão 0,97). Cada réplica gastou metade. Decodificar as 2.000 posições/s do Redis em cada réplica custa pouco perto da escrita das mensagens. O p95 até o mapa foi menor com dois gateways em todas as execuções (3 a 4 ms, contra 8 a 92 ms), mas a dispersão com um gateway não deixa chamar a diferença das medianas de distinguível. Dividir as frotas entre gateways no balanceador não é necessário nesta escala.
+
+**Quando rever:** se o mapa aceitar atraso de segundos, o polling custa menos ao servidor. Se o número de mapas por frota crescer muito, juntar mensagens passa a valer mais que trocar o transporte.

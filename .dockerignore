@@ -2,6 +2,7 @@
 .local
 node_modules
 dist
+dist-experiments
 coverage
 test
 docs

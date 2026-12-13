@@ -1,0 +1,62 @@
+{
+  "label": "plain-r1",
+  "hypertable": false,
+  "rows": 4000000,
+  "span": {
+    "vehicles": 10000,
+    "startEpoch": 1797094826,
+    "seconds": 82595
+  },
+  "sizes": {
+    "tableBytes": 436912128,
+    "indexBytes": 247226368,
+    "toastBytes": 8192,
+    "totalBytes": 684294144,
+    "chunks": null
+  },
+  "queries": {
+    "hour": {
+      "transactions": 1622915,
+      "transactionsPerSecond": 54099.817558,
+      "latencyMs": {
+        "p50": 0.066,
+        "p95": 0.115,
+        "p99": 0.153,
+        "max": 8.223
+      },
+      "statementAverageMs": [
+        {
+          "averageMs": 0.02,
+          "statement": "SELECT vehicle_id AS vehicle, to_timestamp(:fromEpoch) AS fr"
+        },
+        {
+          "averageMs": 0.053,
+          "statement": "SELECT ST_Y(location::geometry) AS lat, ST_X(location::geome"
+        }
+      ]
+    },
+    "day": {
+      "transactions": 222428,
+      "transactionsPerSecond": 7414.648274,
+      "latencyMs": {
+        "p50": 0.519,
+        "p95": 0.682,
+        "p99": 1.022,
+        "max": 25.582
+      },
+      "statementAverageMs": [
+        {
+          "averageMs": 0.041,
+          "statement": "SELECT vehicle_id AS vehicle, to_timestamp(:fromEpoch) AS fr"
+        },
+        {
+          "averageMs": 0.497,
+          "statement": "SELECT ST_Y(location::geometry) AS lat, ST_X(location::geome"
+        }
+      ]
+    }
+  },
+  "versions": {
+    "timescaledb": ""
+  }
+}

@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="380" viewBox="0 0 560 380" font-family="Helvetica, Arial, sans-serif">
+<rect width="560" height="380" fill="#ffffff"/>
+<text x="72" y="28" font-size="17" font-weight="bold" fill="#222">E01: bytes recebidos pelos 500 mapas, mediana de 3</text>
+<rect x="72" y="40" width="12" height="12" fill="#4C78A8"/>
+<text x="90" y="50" font-size="13" fill="#333">ws</text>
+<rect x="129" y="40" width="12" height="12" fill="#F58518"/>
+<text x="147" y="50" font-size="13" fill="#333">sse</text>
+<rect x="193" y="40" width="12" height="12" fill="#54A24B"/>
+<text x="211" y="50" font-size="13" fill="#333">poll</text>
+<line x1="72" y1="324.0" x2="536" y2="324.0" stroke="#e3e3e3"/>
+<text x="64" y="328.0" font-size="12" fill="#555" text-anchor="end">0 MB/s</text>
+<line x1="72" y1="237.3" x2="536" y2="237.3" stroke="#e3e3e3"/>
+<text x="64" y="241.3" font-size="12" fill="#555" text-anchor="end">10 MB/s</text>
+<line x1="72" y1="150.7" x2="536" y2="150.7" stroke="#e3e3e3"/>
+<text x="64" y="154.7" font-size="12" fill="#555" text-anchor="end">20 MB/s</text>
+<line x1="72" y1="64.0" x2="536" y2="64.0" stroke="#e3e3e3"/>
+<text x="64" y="68.0" font-size="12" fill="#555" text-anchor="end">30 MB/s</text>
+<rect class="bar" x="208.0" y="121.0" width="60.0" height="202.98" fill="#4C78A8"/>
+<text x="238.0" y="115.0" font-size="12" fill="#222" text-anchor="middle">23,4 MB/s</text>
+<rect class="bar" x="272.0" y="113.1" width="60.0" height="210.91" fill="#F58518"/>
+<text x="302.0" y="107.1" font-size="12" fill="#222" text-anchor="middle">24,3 MB/s</text>
+<rect class="bar" x="336.0" y="149.2" width="60.0" height="174.78" fill="#54A24B"/>
+<text x="366.0" y="143.2" font-size="12" fill="#222" text-anchor="middle">20,2 MB/s</text>
+<text x="304.0" y="346" font-size="13" fill="#333" text-anchor="middle">Rede do cliente</text>
+<line x1="72" y1="324" x2="536" y2="324" stroke="#999"/>
+</svg>

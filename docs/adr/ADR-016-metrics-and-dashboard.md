@@ -1,6 +1,6 @@
 # ADR-016: Métricas do serviço e dashboard provisionado
 
-- **Status:** aceita
+- **Status:** aceita; revisada na Fase 5 (2026-12-13), na coleta pelo Prometheus
 - **Data:** 2026-12-11 (Fase 3)
 
 ## Contexto
@@ -35,6 +35,7 @@ Cada métrica fica no papel que vê o fato. Assim, nenhuma métrica precisa de c
 | gateway | `tracking_ws_messages_sent_total` | `type`: os 6 tipos de mensagem do servidor |
 | gateway | `tracking_ws_messages_dropped_total` | `reason`: `superseded`, `unsubscribed`, `slow_client`, `connection_closed` |
 | gateway | `tracking_ws_bytes_sent_total` | |
+| gateway | `tracking_sse_connections_active`, `tracking_sse_messages_sent_total`, `tracking_sse_messages_dropped_total` e `tracking_sse_bytes_sent_total` | os mesmos do WebSocket. Só existem com `SSE_ENABLED=true` (E01, Fase 5) |
 
 O `tracking_dead_letter_total` não está na especificação. Sem ele, uma entrada movida para a dead-letter só apareceria lendo a stream `positions:dead-letter` no Redis ([ADR-002](ADR-002-redis-streams-queue.md)).
 
@@ -121,6 +122,22 @@ A posição mais antiga que o tempo real não publica nunca vira mensagem, entã
 - O JSON é gerado por `npm run dashboard:build` (`scripts/build-dashboard.mjs`). São 25 painéis no JSON (20 gráficos e 5 linhas de agrupamento; eram 21 antes da linha do k6), e as consultas ficam legíveis num arquivo só, em vez de espalhadas num JSON de quase 1.000 linhas.
 - As linhas do dashboard: gerador de carga (k6, desde a Fase 4, ver [ADR-019](ADR-019-load-testing-and-profiling.md)), ingestão (api), histórico (worker), tempo real (gateway) e processos. A linha do k6 filtra pela variável `testid`, que separa uma execução da outra. Os painéis de processo usam as métricas padrão do `prom-client`: `process_cpu_seconds_total`, `process_resident_memory_bytes`, `nodejs_heap_size_used_bytes` e `nodejs_eventloop_lag_p99_seconds`.
 - **Conferido:** cada consulta foi rodada no Prometheus com o simulador mandando cerca de 100 posições por segundo e um cliente WebSocket conectado, e todas devolveram dados. A exceção é "Rejeições por motivo", que só mostra os motivos com rejeição no período e fica com "nenhuma rejeição" quando não há. O Grafana carregou o dashboard na pasta "Rastreamento", e uma captura de tela num Chromium headless mostrou os 21 painéis com dados. Depois da troca dos buckets, o p50 da latência ponta a ponta passou a 5,3 ms nos mesmos dados.
+
+## Revisão na Fase 5: um alvo por réplica
+
+Até a Fase 4, o Prometheus raspava três alvos fixos: `api:3000`, `worker:3000` e `gateway:3000`. O E03 sobe duas réplicas da api e do gateway, e aí o nome `api` resolve para dois endereços. Com alvo fixo, cada raspagem cairia numa réplica, e os contadores iriam e voltariam entre os valores das duas. As opções:
+
+| Opção | Prós | Contras |
+| --- | --- | --- |
+| Alvos fixos por réplica (`vehicle-tracking-api-1`, `-2`) | sem mudança de mecanismo | o arquivo muda a cada número de réplicas, e o nome do container depende do projeto do compose |
+| Descoberta pelo Docker (`docker_sd_configs`) | acha qualquer container | o Prometheus precisaria do socket do Docker, que dá controle da máquina |
+| **Descoberta pelo DNS do compose (`dns_sd_configs`)** | um alvo por réplica, sem nada a mais montado; vale para 1 ou N réplicas | o rótulo `instance` passa a ser o IP, que muda quando o container é recriado |
+
+**Escolha: o DNS do compose** ([`observability/prometheus.yml`](../../observability/prometheus.yml)). O Prometheus pergunta a cada 5 s pelos nomes `api`, `worker` e `gateway`, e cada endereço vira um alvo. Um `relabel` grava o nome no rótulo `service`, que diz de qual serviço o alvo veio sem depender do IP.
+
+- Toda consulta do dashboard já agregava as séries, por papel ou por um rótulo de lista fixa: soma, ou máximo no event loop e na fila. Por isso todas seguem valendo com uma ou várias réplicas.
+- O runner da carga confere, depois de recriar os containers, que há um alvo por réplica e que todos mostram um processo novo ([`scripts/lib/scrape-targets.mjs`](../../scripts/lib/scrape-targets.mjs)).
+- Um painel por `instance` mostraria IPs, e um container recriado vira outra série. Nenhum painel usa `instance` hoje.
 
 ## Consequências
 

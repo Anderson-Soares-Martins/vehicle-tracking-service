@@ -61,14 +61,29 @@ const under150Pattern = /^tracking_ingest_request_duration_seconds_bucket\{le="0
 
 const evaluate = createBreakpointGuard({ startRate, endRate, rampSeconds, abortQueue, everySeconds: guardEverySeconds });
 
+const metricsUrls = (__ENV.API_METRICS_URLS ?? `${apiUrl}/metrics`).split(',');
+
+function sumOver(bodies, pattern) {
+  let total = 0;
+  for (const body of bodies) {
+    const value = sampleValue(body, pattern);
+    if (value === undefined) {
+      return undefined;
+    }
+    total += value;
+  }
+  return total;
+}
+
 export function guard() {
-  const response = http.get(`${apiUrl}/metrics`, { tags: { name: 'GET /metrics' }, responseType: 'text' });
-  if (response.status === 200) {
+  const responses = metricsUrls.map((url) => http.get(url, { tags: { name: 'GET /metrics' }, responseType: 'text' }));
+  if (responses.every((response) => response.status === 200)) {
+    const bodies = responses.map((response) => response.body);
     const reason = evaluate({
       elapsedSeconds: (Date.now() - exec.scenario.startTime) / 1000,
-      history: sampleValue(response.body, historyPattern) ?? 0,
-      acceptedTotal: sampleValue(response.body, acceptedCountPattern),
-      under150Total: sampleValue(response.body, under150Pattern),
+      history: Math.max(...bodies.map((body) => sampleValue(body, historyPattern) ?? 0)),
+      acceptedTotal: sumOver(bodies, acceptedCountPattern),
+      under150Total: sumOver(bodies, under150Pattern),
     });
     if (reason) {
       exec.test.abort(reason);

@@ -1,21 +1,21 @@
-import { execFile, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { appendFileSync, createWriteStream, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { URL } from 'node:url';
-import { parseArgs, promisify } from 'node:util';
+import { parseArgs } from 'node:util';
 
 import { findBreakingPoint, round } from './lib/breaking-point.mjs';
+import { composeOverride, parseServiceEnv } from './lib/service-env.mjs';
+import { parseReplicas, replicaOverride } from './lib/replicas.mjs';
 import { scrapeMismatchSpans, scrapeProblems } from './lib/scrape-targets.mjs';
+import { createStack, project, sh, tcpCounterNames, tryOrNull } from './lib/stack.mjs';
 
-const run = promisify(execFile);
 const { fetch } = globalThis;
 
 const scenarios = ['ingest-steady', 'ingest-spike', 'ws-fanout', 'soak', 'breakpoint'];
 const webSocketScenarios = new Set(['ws-fanout', 'soak']);
-const project = 'vehicle-tracking';
-const k6Image = 'grafana/k6:2.4.0';
 const projectContainerPrefix = `${project}-`;
 const k6ContainerPrefix = 'vt-k6-';
 const prometheusUrl = process.env.PROMETHEUS_URL ?? `http://127.0.0.1:${process.env.PROMETHEUS_PORT ?? '9090'}`;
@@ -33,6 +33,9 @@ const { values, positionals } = parseArgs({
   options: {
     label: { type: 'string', default: 'run' },
     env: { type: 'string', multiple: true, default: [] },
+    'service-env': { type: 'string', multiple: true, default: [] },
+    'compose-file': { type: 'string', multiple: true, default: [] },
+    replicas: { type: 'string', multiple: true, default: [] },
     'kill-worker-after': { type: 'string' },
     'restart-worker-after': { type: 'string' },
     'keep-state': { type: 'boolean', default: false },
@@ -42,33 +45,26 @@ const { values, positionals } = parseArgs({
 
 const scenario = positionals[0];
 if (!scenarios.includes(scenario)) {
-  process.stderr.write(`usage: npm run load -- <${scenarios.join('|')}> [--label r1] [--env KEY=VALUE] [--kill-worker-after 120] [--restart-worker-after 120] [--keep-state] [--results-dir dir]\n`);
+  process.stderr.write(
+    `usage: npm run load -- <${scenarios.join('|')}> [--label r1] [--env KEY=VALUE] [--service-env service:KEY=VALUE] [--compose-file extra.yml] [--replicas api=2] [--kill-worker-after 120] [--restart-worker-after 120] [--keep-state] [--results-dir dir]\n`,
+  );
   process.exit(2);
 }
 
+let serviceEnv;
+let replicas;
+try {
+  serviceEnv = parseServiceEnv(values['service-env'], trackingRoles);
+  replicas = parseReplicas(values.replicas, ['api', 'gateway']);
+} catch (error) {
+  process.stderr.write(`${error.message}\n`);
+  process.exit(2);
+}
+const composeFileArgs = ['-f', 'docker-compose.yml'];
+const { compose, psql, tcpCounters, listenSockets, collectEnvironment } = createStack(composeFileArgs);
+
 function log(message) {
   process.stdout.write(`${new Date().toISOString()} ${message}\n`);
-}
-
-async function sh(command, args, options = {}) {
-  const { stdout } = await run(command, args, { maxBuffer: 64 * 1024 * 1024, ...options });
-  return stdout.trim();
-}
-
-function compose(...args) {
-  return sh('docker', ['compose', '-p', project, ...args]);
-}
-
-function psql(sql) {
-  return compose('exec', '-T', 'postgres', 'psql', '-U', 'tracking', '-d', 'tracking', '-tAc', sql);
-}
-
-async function tryOrNull(task) {
-  try {
-    return await task();
-  } catch {
-    return null;
-  }
 }
 
 async function readMetrics(url) {
@@ -77,6 +73,36 @@ async function readMetrics(url) {
     throw new Error(`${url} answered ${String(response.status)}`);
   }
   return response.text();
+}
+
+const replicasOf = (service) => replicas[service] ?? 1;
+const metricsFromInside = "fetch('http://127.0.0.1:3000/metrics').then(async (response) => { if (!response.ok) process.exit(1); process.stdout.write(await response.text()); })";
+
+async function replicaMetrics(service, url) {
+  const count = replicasOf(service);
+  if (count === 1) {
+    return [await readMetrics(url)];
+  }
+  return Promise.all(Array.from({ length: count }, (_, index) => compose('exec', '-T', '--index', String(index + 1), service, 'node', '-e', metricsFromInside)));
+}
+
+async function replicaTcpCounters(service) {
+  const counters = await Promise.all(Array.from({ length: replicasOf(service) }, (_, index) => tcpCounters(service, index + 1)));
+  return Object.fromEntries(tcpCounterNames.map((name) => [name, counters.reduce((total, entry) => total + (entry[name] ?? 0), 0)]));
+}
+
+async function replicaAddresses(service) {
+  const ids = (await compose('ps', '-q', service)).split('\n').filter(Boolean);
+  const addresses = await Promise.all(ids.map((id) => sh('docker', ['inspect', '--format', '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}', id])));
+  return addresses.map((text) => text.trim().split(/\s+/)[0]).sort();
+}
+
+function requestsByCode(text) {
+  const totals = {};
+  for (const [, code, value] of text.matchAll(/^tracking_ingest_request_duration_seconds_count\{[^}]*code="(\d+)"[^}]*\} (\S+)$/gm)) {
+    totals[code] = (totals[code] ?? 0) + Number(value);
+  }
+  return totals;
 }
 
 function metricValue(text, name, labels = {}) {
@@ -95,7 +121,7 @@ function metricValue(text, name, labels = {}) {
 }
 
 async function queuePending() {
-  const text = await readMetrics(apiMetricsUrl);
+  const text = await compose('exec', '-T', '--index', '1', 'api', 'node', '-e', metricsFromInside);
   return {
     history: metricValue(text, 'tracking_queue_pending_messages', { group: 'history' }) ?? 0,
     realtime: metricValue(text, 'tracking_queue_pending_messages', { group: 'realtime' }) ?? 0,
@@ -127,7 +153,7 @@ async function waitForScrapeTargets(restartedAtSeconds) {
   const deadline = Date.now() + scrapeCheckSeconds * 1000;
   let problems = [];
   while (Date.now() < deadline) {
-    problems = scrapeProblems(await promQuery('process_start_time_seconds{job="tracking"}', Date.now() / 1000), { roles: trackingRoles, restartedAtSeconds });
+    problems = scrapeProblems(await promQuery('process_start_time_seconds{job="tracking"}', Date.now() / 1000), { roles: trackingRoles, restartedAtSeconds, replicas });
     if (problems.length === 0) {
       return problems;
     }
@@ -139,8 +165,7 @@ async function waitForScrapeTargets(restartedAtSeconds) {
 async function restartServices() {
   for (let attempt = 1; attempt <= restartAttempts; attempt += 1) {
     const restartedAtSeconds = Math.floor(Date.now() / 1000) - 1;
-    await compose('restart', 'api', 'worker', 'gateway');
-    await compose('up', '-d', '--wait', '--no-deps', 'api', 'worker', 'gateway');
+    await compose('up', '-d', '--wait', '--no-deps', '--force-recreate', 'api', 'worker', 'gateway');
     const problems = await tryOrNull(() => waitForScrapeTargets(restartedAtSeconds));
     if (problems === null) {
       log('could not check the Prometheus targets after the restart; going on without the check');
@@ -164,8 +189,9 @@ async function resetState() {
 }
 
 async function snapshotCounters(sinceIso) {
-  const api = await readMetrics(apiMetricsUrl);
+  const api = (await replicaMetrics('api', apiMetricsUrl)).join('\n');
   const worker = await tryOrNull(() => readMetrics(workerMetricsUrl));
+  const apiTcp = await tryOrNull(() => replicaTcpCounters('api'));
   const [rows, tableBytes, redisInfo] = await Promise.all([
     psql(`select count(*) from vehicle_positions where received_at >= '${sinceIso}'`),
     psql(`select pg_total_relation_size('vehicle_positions')`),
@@ -176,58 +202,13 @@ async function snapshotCounters(sinceIso) {
     apiDuplicate: metricValue(api, 'tracking_positions_received_total', { status: 'duplicate' }),
     apiRejected: metricValue(api, 'tracking_positions_received_total', { status: 'rejected' }),
     apiStartedAt: metricValue(api, 'process_start_time_seconds'),
+    apiIngestRequestsByCode: requestsByCode(api),
     workerDeadLetters: worker ? metricValue(worker, 'tracking_dead_letter_total') : null,
     workerStartedAt: worker ? metricValue(worker, 'process_start_time_seconds') : null,
     rowsSinceStart: Number(rows),
     tableBytes: Number(tableBytes),
     redisUsedMemoryBytes: Number(/used_memory:(\d+)/.exec(redisInfo)?.[1] ?? Number.NaN),
-  };
-}
-
-async function collectEnvironment() {
-  const [cpu, cores, performanceCores, efficiencyCores, memory, osVersion, osBuild, dockerInfo, nodeVersion, postgresVersion, postgisVersion, redisInfo, k6Version, gitCommit, gitStatus] =
-    await Promise.all([
-      tryOrNull(() => sh('sysctl', ['-n', 'machdep.cpu.brand_string'])),
-      tryOrNull(() => sh('sysctl', ['-n', 'hw.ncpu'])),
-      tryOrNull(() => sh('sysctl', ['-n', 'hw.perflevel0.physicalcpu'])),
-      tryOrNull(() => sh('sysctl', ['-n', 'hw.perflevel1.physicalcpu'])),
-      tryOrNull(() => sh('sysctl', ['-n', 'hw.memsize'])),
-      tryOrNull(() => sh('sw_vers', ['-productVersion'])),
-      tryOrNull(() => sh('sw_vers', ['-buildVersion'])),
-      tryOrNull(async () => JSON.parse(await sh('docker', ['info', '--format', '{{json .}}']))),
-      tryOrNull(() => compose('exec', '-T', 'api', 'node', '-v')),
-      tryOrNull(() => psql('select version()')),
-      tryOrNull(() => psql("select extversion from pg_extension where extname = 'postgis'")),
-      tryOrNull(() => compose('exec', '-T', 'redis', 'redis-cli', 'info', 'server')),
-      tryOrNull(() => sh('docker', ['run', '--rm', k6Image, 'version'])),
-      tryOrNull(() => sh('git', ['rev-parse', '--short', 'HEAD'])),
-      tryOrNull(() => sh('git', ['status', '--porcelain'])),
-    ]);
-  return {
-    host: {
-      cpu,
-      logicalCores: Number(cores),
-      performanceCores: Number(performanceCores),
-      efficiencyCores: Number(efficiencyCores),
-      memoryBytes: Number(memory),
-      os: `macOS ${String(osVersion)} (${String(osBuild)})`,
-    },
-    docker: dockerInfo && {
-      serverVersion: dockerInfo.ServerVersion,
-      operatingSystem: dockerInfo.OperatingSystem,
-      kernel: dockerInfo.KernelVersion,
-      cpus: dockerInfo.NCPU,
-      memoryBytes: dockerInfo.MemTotal,
-      runningContainers: dockerInfo.ContainersRunning,
-    },
-    versions: {
-      node: nodeVersion,
-      postgres: postgresVersion,
-      postgis: postgisVersion,
-      redis: /redis_version:(\S+)/.exec(redisInfo ?? '')?.[1] ?? null,
-      k6: k6Version,
-    },
-    git: { commit: gitCommit, dirty: Boolean(gitStatus) },
+    apiTcp,
   };
 }
 
@@ -261,6 +242,18 @@ function startStatsSampler(file) {
   return async () => {
     running = false;
     await done;
+  };
+}
+
+function cpuNear(samples, atMs) {
+  const near = samples.filter((sample) => Math.abs(sample.t - atMs) <= statsEveryMs && Number.isFinite(sample.cpu));
+  const times = new Set(near.map((sample) => sample.t)).size;
+  const cores = (predicate) => (times === 0 ? null : round(near.filter(predicate).reduce((total, sample) => total + sample.cpu, 0) / 100 / times, 2));
+  return {
+    samples: times,
+    allContainersCores: cores(() => true),
+    k6Cores: cores((sample) => sample.name.startsWith(k6ContainerPrefix)),
+    projectCores: cores((sample) => sample.name.startsWith(projectContainerPrefix)),
   };
 }
 
@@ -400,7 +393,10 @@ async function segmentMetrics(runId, fromSeconds, toSeconds) {
     queuePendingMax: [`max by (group) (max_over_time(tracking_queue_pending_messages[${window}]))`, 'group'],
     wsDroppedByReason: [`sum by (reason) (increase(tracking_ws_messages_dropped_total[${window}]))`, 'reason'],
     cpuCoresAvgByRole: [`sum by (role) (increase(process_cpu_seconds_total[${window}])) / ${String(seconds)}`, 'role'],
-    cpuCoresMaxByRole: [`max by (role) (max_over_time(rate(process_cpu_seconds_total[30s])[${window}:15s]))`, 'role'],
+    cpuCoresMaxByRole: [`max by (role) (max_over_time((sum by (role) (rate(process_cpu_seconds_total[30s])))[${window}:15s]))`, 'role'],
+    cpuCoresAvgByInstance: [`sum by (instance) (increase(process_cpu_seconds_total{role="api"}[${window}])) / ${String(seconds)}`, 'instance'],
+    acceptedPerSecondByInstance: [`sum by (instance) (increase(tracking_positions_received_total{status="accepted"}[${window}])) / ${String(seconds)}`, 'instance'],
+    wsConnectionsMaxByInstance: [`max by (instance) (max_over_time(tracking_ws_connections_active[${window}]))`, 'instance'],
     eventLoopP99MaxMsByRole: [`1000 * max by (role) (max_over_time(nodejs_eventloop_lag_p99_seconds[${window}]))`, 'role'],
     eventLoopP99AvgMsByRole: [`1000 * avg by (role) (avg_over_time(nodejs_eventloop_lag_p99_seconds[${window}]))`, 'role'],
     rssMaxBytesByRole: [`max by (role) (max_over_time(process_resident_memory_bytes[${window}]))`, 'role'],
@@ -543,6 +539,9 @@ function k6Excerpt(summary) {
     (name) =>
       name.startsWith('positions_') ||
       name.startsWith('http_req_duration{') ||
+      name.startsWith('http_req_connecting') ||
+      name.startsWith('http_req_waiting') ||
+      name.startsWith('http_req_blocked') ||
       name.startsWith('http_req_failed') ||
       name.startsWith('dropped_iterations') ||
       name.startsWith('ws_') ||
@@ -565,6 +564,20 @@ async function main() {
   const runId = `${scenario}-${values.label}-${stamp}`;
   const localDir = path.join('.local', 'experiments', runId);
   mkdirSync(localDir, { recursive: true });
+  for (const composeFile of values['compose-file']) {
+    composeFileArgs.push('-f', composeFile);
+  }
+  const scaling = replicaOverride(replicas);
+  if (scaling !== null) {
+    const scalingFile = path.join(localDir, 'compose.replicas.yml');
+    writeFileSync(scalingFile, scaling);
+    composeFileArgs.push('-f', scalingFile);
+  }
+  if (Object.keys(serviceEnv).length > 0) {
+    const overrideFile = path.join(localDir, 'compose.override.yml');
+    writeFileSync(overrideFile, composeOverride(serviceEnv));
+    composeFileArgs.push('-f', overrideFile);
+  }
   const resultFile = path.join(values['results-dir'], scenario, `${runId}.json`);
   mkdirSync(path.dirname(resultFile), { recursive: true });
 
@@ -580,6 +593,18 @@ async function main() {
     log('resetting state: truncate positions, flush redis, restart api, worker and gateway');
     resetScrapeProblems = await resetState();
   }
+  const apiListenSockets = await tryOrNull(() => listenSockets('api'));
+  log(`api listen sockets: ${JSON.stringify(apiListenSockets)}`);
+  const apiContainer = await tryOrNull(async () => {
+    const [containerId] = (await compose('ps', '-q', 'api')).split('\n').filter(Boolean);
+    const inspected = JSON.parse(await sh('docker', ['inspect', '--format', '{{json .Config}}', containerId]));
+    return { image: inspected.Image, command: inspected.Cmd };
+  });
+  log(`api container: ${JSON.stringify(apiContainer)}`);
+  const apiAddresses = replicasOf('api') > 1 ? await replicaAddresses('api') : null;
+  if (apiAddresses !== null) {
+    log(`api replicas at ${apiAddresses.join(', ')}`);
+  }
   const startedAt = new Date();
   const startIso = startedAt.toISOString();
   const before = await snapshotCounters(startIso);
@@ -589,8 +614,11 @@ async function main() {
   const consoleFile = path.join(localDir, 'console.log');
   const events = [];
   const envFlags = values.env.flatMap((pair) => ['-e', pair]);
+  if (apiAddresses !== null) {
+    envFlags.push('-e', `API_METRICS_URLS=${apiAddresses.map((address) => `http://${address}:3000/metrics`).join(',')}`);
+  }
   const k6Args = [
-    'compose', '-p', project, '--profile', 'load', 'run', '--rm', '--no-deps', '--name', `${k6ContainerPrefix}${runId}`, ...envFlags,
+    'compose', '-p', project, ...composeFileArgs, '--profile', 'load', 'run', '--rm', '--no-deps', '--name', `${k6ContainerPrefix}${runId}`, ...envFlags,
     'k6', 'run', '--tag', `testid=${runId}`, '--summary-export', `/results/${runId}/summary.json`, '--console-output', `/results/${runId}/console.log`,
     `/load/${scenario}.js`,
   ];
@@ -615,6 +643,11 @@ async function main() {
   const summaryFile = path.join(localDir, 'summary.json');
   const summary = existsSync(summaryFile) ? JSON.parse(readFileSync(summaryFile, 'utf8')) : null;
   const k6 = k6Excerpt(summary);
+  const k6LogText = readFileSync(path.join(localDir, 'k6.log'), 'utf8');
+  k6.logErrors = {
+    requestFailed: (k6LogText.match(/msg="Request Failed"/g) ?? []).length,
+    connectionReset: (k6LogText.match(/connection reset by peer/g) ?? []).length,
+  };
   const k6Accepted = summary?.metrics?.positions_accepted?.count ?? 0;
   const apiAcceptedDelta = before.apiAccepted !== null && after.apiAccepted !== null && before.apiStartedAt === after.apiStartedAt ? after.apiAccepted - before.apiAccepted : null;
   const reconciliation = {
@@ -627,6 +660,10 @@ async function main() {
     k6NotAccepted: summary?.metrics?.positions_not_accepted?.count ?? 0,
     deadLetterDelta: before.workerStartedAt === after.workerStartedAt && after.workerDeadLetters !== null ? after.workerDeadLetters - before.workerDeadLetters : null,
     tableBytesDelta: after.tableBytes - before.tableBytes,
+    apiIngestRequestsByCodeDelta:
+      before.apiStartedAt === after.apiStartedAt
+        ? Object.fromEntries(Object.entries(after.apiIngestRequestsByCode).map(([code, count]) => [code, count - (before.apiIngestRequestsByCode[code] ?? 0)]))
+        : null,
     tableBytesPerRow: after.rowsSinceStart > 0 && !values['keep-state'] ? round(after.tableBytes / after.rowsSinceStart, 1) : null,
     redisUsedMemoryBytes: { before: before.redisUsedMemoryBytes, after: after.redisUsedMemoryBytes },
   };
@@ -644,7 +681,7 @@ async function main() {
   }
   const series = await collectSeries(runId, Math.floor(startedAt.getTime() / 1000) - 30, Math.ceil(finishedAt.getTime() / 1000));
   const scrapeMismatches = await tryOrNull(async () =>
-    scrapeMismatchSpans(await promRange('count by (instance, role) (process_start_time_seconds{job="tracking"})', Math.floor(startedAt.getTime() / 1000), Math.ceil(finishedAt.getTime() / 1000))),
+    scrapeMismatchSpans(await promRange('count by (instance, service, role) (process_start_time_seconds{job="tracking"})', Math.floor(startedAt.getTime() / 1000), Math.ceil(finishedAt.getTime() / 1000))),
   );
   writeFileSync(path.join(localDir, 'series.json'), JSON.stringify(series));
   const stats = readStats(statsFile);
@@ -660,6 +697,9 @@ async function main() {
     scenario,
     label: values.label,
     env: values.env,
+    serviceEnv,
+    composeFiles: values['compose-file'],
+    replicas: { api: replicasOf('api'), gateway: replicasOf('gateway') },
     keepState: values['keep-state'],
     startedAt: startIso,
     testStartedAt: new Date(t0 * 1000).toISOString(),
@@ -672,6 +712,13 @@ async function main() {
     environment,
     reconciliation,
     scrapeCheck: { afterReset: resetScrapeProblems, duringRun: scrapeMismatches },
+    api: {
+      listenSockets: apiListenSockets,
+      container: apiContainer,
+      replicaAddresses: apiAddresses,
+      tcpCountersDelta: before.apiTcp && after.apiTcp ? Object.fromEntries(tcpCounterNames.map((name) => [name, after.apiTcp[name] - before.apiTcp[name]])) : null,
+      tcpCountersAfter: after.apiTcp,
+    },
     k6,
     segments,
     dockerStats: { everySeconds: statsEveryMs / 1000, bySegment: statsBySegment, whole: summarizeStats(stats, startedAt.getTime(), finishedAt.getTime()) },
@@ -679,6 +726,11 @@ async function main() {
   const rampSegment = segmentsInfo?.segments?.find((segment) => segment.name === 'ramp');
   if (scenario === 'breakpoint' && rampSegment) {
     result.breakingPoint = findBreakingPoint(series, { t0, seconds: rampSegment.to - rampSegment.from, startRate: rampSegment.startRate, endRate: rampSegment.endRate });
+    if (result.breakingPoint?.at) {
+      result.breakingPoint.containerCpuNearBreak = cpuNear(stats, Date.parse(result.breakingPoint.at));
+    }
+    result.rampStartSeconds = t0;
+    result.series = series;
   }
   writeFileSync(resultFile, `${JSON.stringify(result, null, 2)}\n`);
   log(`reconciliation: k6 ${String(k6Accepted)} | api ${String(apiAcceptedDelta)} | rows ${String(after.rowsSinceStart)} | lost ${String(reconciliation.lost)} | failed thresholds ${String(k6.failedThresholds.length)}`);

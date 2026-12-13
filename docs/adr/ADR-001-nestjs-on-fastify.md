@@ -1,6 +1,6 @@
 # ADR-001: NestJS 12 sobre Fastify, com WebSocket pela lib `ws`
 
-- **Status:** aceita; revisada na Fase 2 (2026-12-11)
+- **Status:** aceita; revisada na Fase 2 (2026-12-11) e na Fase 5 (2026-12-13), com o [E07](../experiments/E07-frameworks.md)
 - **Data:** 2026-12-11
 
 ## Contexto
@@ -66,3 +66,23 @@ Os motivos:
 | **Drenar** | responde quem está em andamento e fecha logo | um provider de cerca de 30 linhas |
 
 A escolha foi **drenar** (`src/http/connection-drain.ts`). Quando o fechamento começa, toda resposta sai com `Connection: close`, e um prazo de 10 s ([ADR-014](ADR-014-libraries-and-runtime-constants.md)) fecha à força o que sobrar, como um cliente que nunca termina de mandar o corpo. O teste está em `test/integration/graceful-shutdown.spec.ts`: o Redis fica lento pelo Toxiproxy, uma requisição está em andamento no SIGTERM, e ela recebe 202 com `Connection: close`, e o processo termina sem `SIGKILL`. Depois da correção, dez paradas pelo host e seis dentro da rede do compose saíram com código 0, todas em menos de 1 s. Os números estão no [ADR-014](ADR-014-libraries-and-runtime-constants.md).
+
+## Revisão na Fase 5: o resultado do E07
+
+O [E07](../experiments/E07-frameworks.md) comparou a rota de ingestão em três servidores, com o mesmo código de domínio. Medianas de 3 execuções por braço:
+
+| Medida | Nest com Fastify | Fastify puro | Nest com Express |
+| --- | ---: | ---: | ---: |
+| CPU da api por requisição a 2.000 req/s (µs) | 79,8 | 77,3 | 94,4 |
+| p99 a 2.000 req/s (ms) | 2,46 | 2,49 | 2,73 |
+| Quebra no breakpoint (req/s oferecidas) | 16.907 | 16.933 | 16.919 |
+
+**Decisão: o Nest com Fastify continua.**
+
+- **A camada do Nest custa perto de 2,5 µs por requisição** sobre o Fastify puro, 3% da CPU, dentro da dispersão de 6%. A regra pedia 30% para trocar.
+- **O Express custou 18% mais CPU por requisição,** acima da dispersão. Ele não é candidato.
+- **Os três quebraram no mesmo lugar.** A dispersão do breakpoint foi de 29% a 41%, por paradas do event loop da api que apareceram nos três braços e cuja causa não foi encontrada ([E07](../experiments/E07-frameworks.md#o-bloco-de-10000-reqs)).
+
+A frase da decisão, "em 2.000 req/s o framework não é o gargalo", fica confirmada: a 2.000 req/s, a api inteira gastou 0,16 núcleo.
+
+**Uma mudança de método.** A carga fixa do E07 foi registrada a 10.000 req/s e passou a 2.000 durante a bateria, porque 7 das 9 execuções a 10.000 saíram inválidas pelas paradas. A nota está no [ADR-020](ADR-020-experiment-method.md#decisões).

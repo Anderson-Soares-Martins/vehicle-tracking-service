@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="380" viewBox="0 0 720 380" font-family="Helvetica, Arial, sans-serif">
+<rect width="720" height="380" fill="#ffffff"/>
+<text x="72" y="28" font-size="17" font-weight="bold" fill="#222">E01: CPU do servidor para 500 mapas, sem a base, mediana de 3</text>
+<rect x="72" y="40" width="12" height="12" fill="#4C78A8"/>
+<text x="90" y="50" font-size="13" fill="#333">ws</text>
+<rect x="129" y="40" width="12" height="12" fill="#F58518"/>
+<text x="147" y="50" font-size="13" fill="#333">sse</text>
+<rect x="193" y="40" width="12" height="12" fill="#54A24B"/>
+<text x="211" y="50" font-size="13" fill="#333">poll</text>
+<line x1="72" y1="324.0" x2="696" y2="324.0" stroke="#e3e3e3"/>
+<text x="64" y="328.0" font-size="12" fill="#555" text-anchor="end">0 núcleos</text>
+<line x1="72" y1="194.0" x2="696" y2="194.0" stroke="#e3e3e3"/>
+<text x="64" y="198.0" font-size="12" fill="#555" text-anchor="end">0,5 núcleos</text>
+<line x1="72" y1="64.0" x2="696" y2="64.0" stroke="#e3e3e3"/>
+<text x="64" y="68.0" font-size="12" fill="#555" text-anchor="end">1 núcleos</text>
+<rect class="bar" x="95.4" y="277.8" width="32.4" height="46.21" fill="#4C78A8"/>
+<text x="111.6" y="271.8" font-size="12" fill="#222" text-anchor="middle">0,18 núcleos</text>
+<rect class="bar" x="131.8" y="273.4" width="32.4" height="50.55" fill="#F58518"/>
+<text x="148.0" y="267.4" font-size="12" fill="#222" text-anchor="middle">0,19 núcleos</text>
+<rect class="bar" x="168.2" y="212.6" width="32.4" height="111.36" fill="#54A24B"/>
+<text x="184.4" y="206.6" font-size="12" fill="#222" text-anchor="middle">0,43 núcleos</text>
+<text x="150.0" y="346" font-size="13" fill="#333" text-anchor="middle">api</text>
+<rect class="bar" x="251.4" y="116.4" width="32.4" height="207.58" fill="#4C78A8"/>
+<text x="267.6" y="110.4" font-size="12" fill="#222" text-anchor="middle">0,8 núcleos</text>
+<rect class="bar" x="287.8" y="119.6" width="32.4" height="204.38" fill="#F58518"/>
+<text x="304.0" y="113.6" font-size="12" fill="#222" text-anchor="middle">0,79 núcleos</text>
+<rect class="bar" x="324.2" y="321.3" width="32.4" height="2.65" fill="#54A24B"/>
+<text x="340.4" y="315.3" font-size="12" fill="#222" text-anchor="middle">0,01 núcleos</text>
+<text x="306.0" y="346" font-size="13" fill="#333" text-anchor="middle">gateway</text>
+<rect class="bar" x="407.4" y="281.9" width="32.4" height="42.10" fill="#4C78A8"/>
+<text x="423.6" y="275.9" font-size="12" fill="#222" text-anchor="middle">0,16 núcleos</text>
+<rect class="bar" x="443.8" y="278.7" width="32.4" height="45.31" fill="#F58518"/>
+<text x="460.0" y="272.7" font-size="12" fill="#222" text-anchor="middle">0,17 núcleos</text>
+<rect class="bar" x="480.2" y="283.2" width="32.4" height="40.84" fill="#54A24B"/>
+<text x="496.4" y="277.2" font-size="12" fill="#222" text-anchor="middle">0,16 núcleos</text>
+<text x="462.0" y="346" font-size="13" fill="#333" text-anchor="middle">Redis</text>
+<rect class="bar" x="563.4" y="114.4" width="32.4" height="209.58" fill="#4C78A8"/>
+<text x="579.6" y="108.4" font-size="12" fill="#222" text-anchor="middle">0,81 núcleos</text>
+<rect class="bar" x="599.8" y="108.3" width="32.4" height="215.65" fill="#F58518"/>
+<text x="616.0" y="102.3" font-size="12" fill="#222" text-anchor="middle">0,83 núcleos</text>
+<rect class="bar" x="636.2" y="255.5" width="32.4" height="68.52" fill="#54A24B"/>
+<text x="652.4" y="249.5" font-size="12" fill="#222" text-anchor="middle">0,26 núcleos</text>
+<text x="618.0" y="346" font-size="13" fill="#333" text-anchor="middle">Soma menos a base</text>
+<line x1="72" y1="324" x2="696" y2="324" stroke="#999"/>
+</svg>

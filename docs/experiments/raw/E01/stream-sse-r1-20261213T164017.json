@@ -1,0 +1,289 @@
+{
+  "runId": "stream-sse-r1-20261213T164017",
+  "label": "sse-r1",
+  "arm": {
+    "client": "sse",
+    "fanout": "fleet",
+    "tokenScope": "fleet",
+    "monitors": 500,
+    "vehicles": 10000,
+    "shards": 6,
+    "rampSeconds": 20,
+    "warmupSeconds": 30,
+    "windowSeconds": 120,
+    "gateways": 1
+  },
+  "environment": {
+    "host": {
+      "cpu": "Apple M4 Pro",
+      "logicalCores": 12,
+      "performanceCores": 8,
+      "efficiencyCores": 4,
+      "memoryBytes": 25769803776,
+      "os": "macOS 26.5.2 (25F84)"
+    },
+    "docker": {
+      "serverVersion": "29.8.2",
+      "operatingSystem": "OrbStack",
+      "kernel": "7.2.12-orbstack-00394-gbecdd6130068",
+      "cpus": 12,
+      "memoryBytes": 12599218176,
+      "runningContainers": 31
+    },
+    "versions": {
+      "node": "v26.14.0",
+      "postgres": "PostgreSQL 18.7 (Ubuntu 18.7-1.pgdg22.04+5) on aarch64-unknown-linux-gnu, compiled by gcc (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0, 64-bit",
+      "postgis": "3.7.0",
+      "timescaledbAvailable": "2.32.3",
+      "redis": "8.12.2",
+      "k6": "k6 v2.4.0 (commit/dd9395906d, go1.27.3, linux/arm64)"
+    },
+    "git": {
+      "commit": "3f73a96",
+      "dirty": true
+    }
+  },
+  "gatewayEnvironment": [
+    {
+      "index": 1,
+      "FANOUT_MODE": "fleet",
+      "SSE_ENABLED": "true"
+    }
+  ],
+  "window": {
+    "fromMs": 1797180091682,
+    "toMs": 1797180211697,
+    "seconds": 120.015
+  },
+  "services": {
+    "api": {
+      "seconds": 120.01,
+      "cpuCores": 0.19443176401966503,
+      "rxBytesPerSecond": 1221515.965336222,
+      "txBytesPerSecond": 1923028.4392967252,
+      "replicaCpuCores": [
+        0.19443176401966503
+      ]
+    },
+    "gateway": {
+      "seconds": 120.013,
+      "cpuCores": 0.8009276828343594,
+      "rxBytesPerSecond": 6990350.6286818925,
+      "txBytesPerSecond": 24318954.99654204,
+      "replicaCpuCores": [
+        0.8009276828343594
+      ]
+    },
+    "redis": {
+      "seconds": 120.016,
+      "cpuCores": 0.17720123983468758,
+      "rxBytesPerSecond": 3230671.985401946,
+      "txBytesPerSecond": 2273045.185641914,
+      "replicaCpuCores": [
+        0.17720123983468758
+      ]
+    },
+    "worker": {
+      "seconds": 120.012,
+      "cpuCores": 0.18909418224844185,
+      "rxBytesPerSecond": 1502024.214245242,
+      "txBytesPerSecond": 2067701.213212012,
+      "replicaCpuCores": [
+        0.18909418224844185
+      ]
+    },
+    "postgres": {
+      "seconds": 120.017,
+      "cpuCores": 0.1204134497612843,
+      "rxBytesPerSecond": 212166.42642292342,
+      "txBytesPerSecond": 843.3305281751752,
+      "replicaCpuCores": [
+        0.1204134497612843
+      ]
+    }
+  },
+  "systemUnderTestCpuCores": 1.172560686688712,
+  "gateway": {
+    "tracking_ws_messages_sent_total": {
+      "type=\"snapshot\"": 0,
+      "type=\"position\"": 0,
+      "type=\"vehicle_offline\"": 0,
+      "type=\"vehicle_online\"": 0,
+      "type=\"unsubscribed\"": 0,
+      "type=\"error\"": 0
+    },
+    "tracking_ws_messages_dropped_total": {
+      "reason=\"superseded\"": 0,
+      "reason=\"unsubscribed\"": 0,
+      "reason=\"slow_client\"": 0,
+      "reason=\"connection_closed\"": 0
+    },
+    "tracking_ws_bytes_sent_total": {
+      "total": 0
+    },
+    "tracking_ws_connections_active": {
+      "total": 0
+    },
+    "tracking_sse_messages_sent_total": {
+      "type=\"snapshot\"": 0,
+      "type=\"position\"": 12005615,
+      "type=\"vehicle_offline\"": 0,
+      "type=\"vehicle_online\"": 0,
+      "type=\"unsubscribed\"": 0,
+      "type=\"error\"": 0
+    },
+    "tracking_sse_messages_dropped_total": {
+      "reason=\"superseded\"": 0,
+      "reason=\"unsubscribed\"": 0,
+      "reason=\"slow_client\"": 0,
+      "reason=\"connection_closed\"": 0
+    },
+    "tracking_sse_bytes_sent_total": {
+      "total": 1971140805
+    },
+    "tracking_sse_connections_active": {
+      "total": -500
+    },
+    "tracking_e2e_latency_seconds_count": {
+      "total": 240116
+    },
+    "tracking_e2e_latency_seconds_sum": {
+      "total": 430.0919999980126
+    },
+    "replicaConnections": {
+      "1": 0
+    }
+  },
+  "gatewayReplicaConnectionsAtStart": {
+    "1": 0
+  },
+  "client": {
+    "mode": "sse",
+    "monitors": 500,
+    "shards": 6,
+    "options": {
+      "gateway": "http://gateway:3000",
+      "api": "http://api:3000",
+      "sampleEvery": 10,
+      "pollIntervalMs": 5000,
+      "rampSeconds": 20,
+      "warmupSeconds": 30,
+      "fleets": [
+        "SIM01",
+        "SIM02",
+        "SIM03",
+        "SIM04",
+        "SIM05",
+        "SIM06",
+        "SIM07",
+        "SIM08",
+        "SIM09",
+        "SIM10"
+      ]
+    },
+    "gateways": {
+      "http://gateway:3000": 500
+    },
+    "measureStartMs": 1797180091443,
+    "measureEndMs": 1797180211547,
+    "windowSeconds": 120.104,
+    "connections": {
+      "opened": 500,
+      "connectFailures": 0,
+      "closedEarly": 0,
+      "closeCodes": {}
+    },
+    "window": {
+      "ownPositions": 12009596,
+      "foreignPositions": 0,
+      "otherMessages": {},
+      "payloadChars": 1971790198,
+      "heartbeats": 4000,
+      "requests": 0,
+      "non200": {},
+      "requestErrors": 0
+    },
+    "perSecond": {
+      "ownPositions": 99993.30580163858,
+      "foreignPositions": 0,
+      "requests": 0,
+      "payloadChars": 16417356.60760674
+    },
+    "latencyMs": {
+      "count": 1200596,
+      "p50": 2,
+      "p95": 5,
+      "p99": 9,
+      "max": 31,
+      "overflow": 0
+    },
+    "requestDurationMs": {
+      "count": 0,
+      "p50": null,
+      "p95": null,
+      "p99": null,
+      "max": null,
+      "overflow": 0
+    },
+    "network": {
+      "rxBytes": 2919328010,
+      "txBytes": 780200292
+    },
+    "client": {
+      "cpuCores": 1.0408271914340905,
+      "shards": [
+        {
+          "eventLoopUtilization": 0.16309469692973386,
+          "eventLoopDelayP99Ms": 13.303807,
+          "eventLoopDelayMaxMs": 15.843327
+        },
+        {
+          "eventLoopUtilization": 0.16139758569054155,
+          "eventLoopDelayP99Ms": 13.467647,
+          "eventLoopDelayMaxMs": 16.769023
+        },
+        {
+          "eventLoopUtilization": 0.16021826823052773,
+          "eventLoopDelayP99Ms": 13.369343,
+          "eventLoopDelayMaxMs": 16.171007
+        },
+        {
+          "eventLoopUtilization": 0.15871210580422968,
+          "eventLoopDelayP99Ms": 13.418495,
+          "eventLoopDelayMaxMs": 16.760831
+        },
+        {
+          "eventLoopUtilization": 0.1621034373577718,
+          "eventLoopDelayP99Ms": 13.213695,
+          "eventLoopDelayMaxMs": 16.113663
+        },
+        {
+          "eventLoopUtilization": 0.16082293107224196,
+          "eventLoopDelayP99Ms": 13.467647,
+          "eventLoopDelayMaxMs": 16.424959
+        }
+      ]
+    }
+  },
+  "clientExit": {
+    "code": 0,
+    "stderr": " Container vt-monitors-stream-sse-r1-20261213T164017 Creating \n Container vt-monitors-stream-sse-r1-20261213T164017 Created \n"
+  },
+  "ingest": {
+    "iterations": 400002,
+    "droppedIterations": 0,
+    "httpReqFailedRate": 0,
+    "httpReqDurationMs": {
+      "p95": 1.46831295,
+      "p99": 2.6564943299999997
+    }
+  },
+  "ingestExit": {
+    "code": 0,
+    "stderr": " Container vt-k6-stream-sse-r1-20261213T164017 Creating \n Container vt-k6-stream-sse-r1-20261213T164017 Created \ntime=\"2026-12-13T16:40:25Z\" level=info msg=\"{\\\"event\\\":\\\"segments\\\",\\\"startedAt\\\":1797180025967,\\\"segments\\\":[{\\\"name\\\":\\\"steady_10000\\\",\\\"from\\\":30,\\\"to\\\":200}]}\" source=console\n"
+  },
+  "validation": {
+    "valid": true,
+    "problems": []
+  }
+}

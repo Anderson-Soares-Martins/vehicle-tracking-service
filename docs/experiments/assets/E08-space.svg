@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="620" height="380" viewBox="0 0 620 380" font-family="Helvetica, Arial, sans-serif">
+<rect width="620" height="380" fill="#ffffff"/>
+<text x="72" y="28" font-size="17" font-weight="bold" fill="#222">E08: espaço da tabela com 4 milhões de linhas, mediana de 3</text>
+<rect x="72" y="40" width="12" height="12" fill="#4C78A8"/>
+<text x="90" y="50" font-size="13" fill="#333">tabela comum</text>
+<rect x="201" y="40" width="12" height="12" fill="#F58518"/>
+<text x="219" y="50" font-size="13" fill="#333">hypertable</text>
+<rect x="315" y="40" width="12" height="12" fill="#54A24B"/>
+<text x="333" y="50" font-size="13" fill="#333">hypertable comprimida</text>
+<line x1="72" y1="324.0" x2="596" y2="324.0" stroke="#e3e3e3"/>
+<text x="64" y="328.0" font-size="12" fill="#555" text-anchor="end">0 MiB</text>
+<line x1="72" y1="259.0" x2="596" y2="259.0" stroke="#e3e3e3"/>
+<text x="64" y="263.0" font-size="12" fill="#555" text-anchor="end">200 MiB</text>
+<line x1="72" y1="194.0" x2="596" y2="194.0" stroke="#e3e3e3"/>
+<text x="64" y="198.0" font-size="12" fill="#555" text-anchor="end">400 MiB</text>
+<line x1="72" y1="129.0" x2="596" y2="129.0" stroke="#e3e3e3"/>
+<text x="64" y="133.0" font-size="12" fill="#555" text-anchor="end">600 MiB</text>
+<line x1="72" y1="64.0" x2="596" y2="64.0" stroke="#e3e3e3"/>
+<text x="64" y="68.0" font-size="12" fill="#555" text-anchor="end">800 MiB</text>
+<rect class="bar" x="238.0" y="111.9" width="60.0" height="212.09" fill="#4C78A8"/>
+<text x="268.0" y="105.9" font-size="12" fill="#222" text-anchor="middle">653 MiB</text>
+<rect class="bar" x="302.0" y="101.0" width="60.0" height="223.02" fill="#F58518"/>
+<text x="332.0" y="95.0" font-size="12" fill="#222" text-anchor="middle">686 MiB</text>
+<rect class="bar" x="366.0" y="232.4" width="60.0" height="91.60" fill="#54A24B"/>
+<text x="396.0" y="226.4" font-size="12" fill="#222" text-anchor="middle">282 MiB</text>
+<text x="334.0" y="346" font-size="13" fill="#333" text-anchor="middle">Total</text>
+<line x1="72" y1="324" x2="596" y2="324" stroke="#999"/>
+</svg>
