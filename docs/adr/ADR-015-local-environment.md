@@ -1,7 +1,7 @@
 # ADR-015: Ambiente local com `docker compose up`, sem segredo no repositório
 
 - **Status:** aceita
-- **Data:** 2026-12-11 (Fase 2; revisada na Fase 3)
+- **Data:** 2026-12-11 (Fase 2; revisada nas Fases 3 e 6)
 
 ## Contexto
 
@@ -67,3 +67,22 @@ Na máquina de desenvolvimento já rodam outros projetos com compose, um deles n
 - Apagar `.local/` gera tokens e segredo novos no próximo `up`, e os JWTs emitidos antes deixam de valer. A api grava o cadastro novo no Redis ao subir, mas não apaga as chaves dos tokens antigos, que continuam aceitos até o Redis ser limpo (`docker compose down -v`). Isso segue a simplificação do [ADR-010](ADR-010-simplified-auth.md): revogar é apagar a chave.
 - No Linux, os arquivos de `.local/` são criados pelo root do container. Eles ficam legíveis, mas apagá-los pode exigir `sudo`.
 - A senha padrão do Postgres e o Grafana sem login estão listados nas simplificações declaradas do README.
+
+## Revisão na Fase 6: `npm run demo`
+
+A especificação pede um comando que suba tudo, inicie o simulador com uns 200 veículos e abra o mapa. O `npm run demo` ([`scripts/demo.mjs`](../../scripts/demo.mjs)) faz isso em quatro passos: `docker compose up -d --build --wait`, o endereço do mapa pelo `scripts/map-url.mjs`, o navegador, e o simulador em primeiro plano até o Ctrl+C.
+
+| Escolha | Por quê |
+| --- | --- |
+| 200 veículos em duas frotas, `SIM01` e `SIM03`, 100 em cada | As duas são de Cuiabá, então o mapa enquadra uma cidade só, e o painel mostra duas cores e uma chave para cada frota. |
+| O Ctrl+C para o simulador e deixa a stack no ar | O mapa e o Grafana continuam abertos para olhar. A demo termina dizendo que `docker compose down` para tudo e mantém os dados. |
+| `--reset` apaga o histórico e o estado do Redis, e só quando pedido | A última posição de cada veículo fica no Redis sem prazo de validade. Numa máquina que já rodou o simulador ou os testes de carga, os veículos antigos da frota aparecem cinza, como offline. O reset é o mesmo do runner de carga ([ADR-019](ADR-019-load-testing-and-profiling.md)): `truncate` da tabela, `FLUSHALL` e os três papéis recriados. Sem o `--reset`, a demo conta esses veículos e avisa. |
+| O navegador abre pelo `open` no macOS e pelo `xdg-open` no Linux, sem shell | Noutro sistema, ou com `--no-open`, a demo imprime o endereço. Ele só é impresso quando não abre, porque leva o token do atendente. |
+| O simulador roda no host, e não num container | É o mesmo `npm run simulate` do README, e fala com a api por `127.0.0.1`, como um aparelho ([ADR-017](ADR-017-simulator-routes-and-synthetic-fleets.md)). Por isso a demo precisa de Node 26 e de `npm ci`, além do Docker. |
+
+**Conferido** em 2026-12-14, com as imagens já baixadas:
+
+- **Sem `--reset`:** a demo avisou 1.800 veículos de execuções anteriores (900 de cada frota). O simulador mandou 1.795 posições em 45 s, todas aceitas.
+- **Com `--reset`:** num Chromium headless, o painel mostrou "Ao vivo", 200 veículos, 200 online, 0 offline, 100 de 100 em cada frota, 40 posições/s e p95 de 9 ms até a tela. O simulador mandou 3.200 posições em 80 s, todas aceitas.
+- **Ctrl+C e SIGTERM:** com um `open` falso no `PATH`, que só anotou que recebeu um endereço do mapa com token, a demo disse que abriu o mapa e não imprimiu o endereço. Um SIGINT no grupo de processos, como o Ctrl+C, parou o simulador; um SIGTERM só na demo também, porque ela repassa os dois sinais. Nas duas vezes, a saída foi 0, e nenhum processo do simulador ficou rodando.
+- **O que não foi conferido:** um navegador de verdade abrindo pelo `open`, e um clone limpo, porque as imagens já estavam na máquina.

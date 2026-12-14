@@ -6,38 +6,86 @@
     <title>Rastreamento de veículos</title>
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="vendor/leaflet/leaflet.css" />
-    <link rel="stylesheet" href="map.css" />
+    <link rel="stylesheet" href="map.css?v=3" />
   </head>
-  <body>
+  <body data-theme="light">
     <main id="map" aria-label="Mapa dos veículos"></main>
     <aside id="panel">
-      <h1>Rastreamento</h1>
-      <p id="connection" class="state">iniciando</p>
+      <header class="panel-header">
+        <div class="brand">
+          <span class="logo" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="16" rx="3" /><rect x="7" y="6" width="10" height="5" rx="1" class="logo-glass" /><circle cx="8.5" cy="15" r="1.2" class="logo-glass" /><circle cx="15.5" cy="15" r="1.2" class="logo-glass" /><rect x="7" y="19" width="2.5" height="2.5" rx="0.8" /><rect x="14.5" y="19" width="2.5" height="2.5" rx="0.8" /></svg>
+          </span>
+          <div>
+            <h1>Rastreamento</h1>
+            <p class="subtitle">Central de operações</p>
+          </div>
+        </div>
+        <p id="connection" class="state"><span class="pulse" aria-hidden="true"></span><span id="connection-text">iniciando</span></p>
+      </header>
+
       <p id="notice" hidden></p>
-      <fieldset>
-        <legend>Frotas</legend>
-        <div id="fleets"></div>
-      </fieldset>
-      <dl>
-        <dt>Veículos</dt>
-        <dd id="vehicles">0</dd>
-        <dt>Online</dt>
-        <dd id="online">0</dd>
-        <dt>Offline</dt>
-        <dd id="offline">0</dd>
-        <dt>Posições/s</dt>
-        <dd id="rate">0</dd>
-        <dt>Latência p50</dt>
-        <dd id="latency-p50">-</dd>
-        <dt>Latência p95</dt>
-        <dd id="latency-p95">-</dd>
-        <dt>Latência p99</dt>
-        <dd id="latency-p99">-</dd>
-      </dl>
-      <p class="hint">Latência medida neste navegador: hora de chegada da mensagem menos o <code>recordedAt</code> do aparelho, nas últimas 1.000 posições.</p>
-      <p class="legend"><span class="dot online"></span> online <span class="dot offline"></span> offline</p>
+
+      <section class="section kpis" aria-label="Situação da frota">
+        <div class="kpi">
+          <span class="kpi-label">Veículos</span>
+          <span id="vehicles" class="kpi-value">0</span>
+        </div>
+        <div class="kpi">
+          <span class="kpi-label"><i class="dot online"></i>Online</span>
+          <span id="online" class="kpi-value">0</span>
+        </div>
+        <div class="kpi">
+          <span class="kpi-label"><i class="dot offline"></i>Offline</span>
+          <span id="offline" class="kpi-value">0</span>
+        </div>
+        <div class="meter" aria-hidden="true"><span id="online-bar"></span></div>
+      </section>
+
+      <section class="section" aria-label="Posições recebidas">
+        <div class="section-head">
+          <h2>Posições por segundo</h2>
+          <span id="rate" class="section-value">0</span>
+        </div>
+        <canvas id="rate-chart" aria-label="Posições por segundo no último minuto"></canvas>
+        <div class="axis"><span>1 min atrás</span><span>agora</span></div>
+      </section>
+
+      <section class="section" aria-label="Latência">
+        <div class="section-head">
+          <h2>Latência até esta tela</h2>
+        </div>
+        <dl class="latency">
+          <div><dt>p50</dt><dd id="latency-p50">-</dd></div>
+          <div><dt>p95</dt><dd id="latency-p95">-</dd></div>
+          <div><dt>p99</dt><dd id="latency-p99">-</dd></div>
+        </dl>
+        <details class="explain">
+          <summary>Como é medida</summary>
+          <p>Hora em que a mensagem chega neste navegador menos o <code>recordedAt</code> do aparelho, nas últimas 1.000 posições. Inclui o relógio do aparelho.</p>
+        </details>
+      </section>
+
+      <section class="section" aria-label="Frotas">
+        <div class="section-head">
+          <h2>Frotas</h2>
+        </div>
+        <div id="fleets" class="fleet-list"></div>
+      </section>
+
+      <section class="section" aria-label="Mapa">
+        <div class="section-head">
+          <h2>Estilo do mapa</h2>
+        </div>
+        <div id="styles" class="styles" role="radiogroup" aria-label="Estilo do mapa"></div>
+        <label class="switch-row">
+          <span>Mostrar veículos offline</span>
+          <input id="show-offline" type="checkbox" checked />
+          <span class="switch" aria-hidden="true"></span>
+        </label>
+      </section>
     </aside>
     <script src="vendor/leaflet/leaflet.js"></script>
-    <script type="module" src="map.js"></script>
+    <script type="module" src="map.js?v=3"></script>
   </body>
 </html>

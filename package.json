@@ -14,6 +14,7 @@
     "token:attendant": "node scripts/attendant-token.mjs",
     "map:url": "node scripts/map-url.mjs",
     "simulate": "node simulator/main.ts",
+    "demo": "node scripts/demo.mjs",
     "test": "vitest run --project unit --passWithNoTests",
     "test:blackbox": "npm run build && npm run build:experiments && vitest run --project blackbox",
     "test:integration": "npm run build && vitest run --project integration",
