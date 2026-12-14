@@ -60,4 +60,4 @@ Cada mudança está no ADR correspondente, marcado como "revisada na Fase 2".
 
 - **`npm run demo`:** sobe a stack, abre o mapa e roda o simulador com 200 veículos em `SIM01` e `SIM03`. O `--reset` apaga o estado local antes, porque a última posição não expira e os veículos de execuções anteriores apareceriam cinza ([ADR-015](adr/ADR-015-local-environment.md#revisão-na-fase-6-npm-run-demo)).
 - **README:** a demo no topo, uma tabela com os resultados, a seção "o que eu faria em produção" e o diagrama corrigido: as consultas HTTP saem de um cliente do atendente, e não do mapa, que só usa o WebSocket. Este documento saiu do README.
-- **Rascunho do post:** [linkedin-post.md](linkedin-post.md).
+- **Rascunho do post:** fica fora do repositório. O spec pedia `docs/linkedin-post.md`, mas um rascunho de divulgação não é documentação do sistema, e o repositório é público.

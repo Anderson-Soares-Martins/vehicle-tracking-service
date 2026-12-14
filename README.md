@@ -358,6 +358,7 @@ A especificação original está em `prompt-rastreamento-claude-code.md`, fora d
 | Rotas do simulador | As do sistema de ônibus, se existirem, ou trajetos gerados | Ruas reais de Cuiabá e Brasília, calculadas uma vez pelo OSRM sobre o OpenStreetMap e guardadas em GeoJSON | O sistema de escala não tem coordenadas, e trajetos gerados entre terminais quase não se mexem no mapa ([ADR-017](docs/adr/ADR-017-simulator-routes-and-synthetic-fleets.md)) |
 | Métricas | A lista da seção 7 | Mais `tracking_dead_letter_total` | Sem ela, a dead-letter só aparece lendo o Redis ([ADR-016](docs/adr/ADR-016-metrics-and-dashboard.md)) |
 | Latência ponta a ponta | Até a chegada no cliente (seção 4) e até o envio pelo gateway (seção 7) | A métrica mede até o gateway distribuir; o mapa mede até a chegada no navegador | O Prometheus não vê o navegador, e uma observação por cliente mediria quantos assistem ([ADR-016](docs/adr/ADR-016-metrics-and-dashboard.md)) |
+| Rascunho do post | Em `docs/linkedin-post.md` | Fora do repositório | Um rascunho de divulgação não é documentação do sistema, e o repositório é público ([docs/phase-changes.md](docs/phase-changes.md#fase-6)) |
 
 ## Fases
 
@@ -371,7 +372,7 @@ O projeto foi feito em fases, com um commit por fase. O que mudou em cada uma, e
 | 3 | Observabilidade (métricas e dashboard do Grafana provisionado), simulador e mapa |
 | 4 | Testes de carga com k6 e profiling |
 | 5 | Experimentos comparativos, de E01 a E09 |
-| 6 | Este README, `npm run demo` e o [rascunho de um post](docs/linkedin-post.md) |
+| 6 | Este README e `npm run demo` |
 
 ## Documentação
 
@@ -390,7 +391,6 @@ docs/
   websocket-protocol.md    contrato do WebSocket: mensagens, garantias, heartbeat e reconexão
   capacity.md              estimativa de capacidade, com números medidos e estimados
   phase-changes.md         o que mudou em cada fase em relação ao plano
-  linkedin-post.md         rascunho de um post com três aprendizados dos experimentos
   adr/                     uma decisão por arquivo: contexto, opções, decisão e consequências
   experiments/             testes de carga, profiling e os experimentos E01 a E09: método, critérios, resultados e flamegraphs
     raw/                   um JSON por execução; as descartadas em invalidated/, as leituras de diagnóstico em diag/ e o INFO commandstats do Redis em redis/
