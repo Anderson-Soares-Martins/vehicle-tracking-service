@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="380" viewBox="0 0 820 380" font-family="Helvetica, Arial, sans-serif">
+<rect width="820" height="380" fill="#ffffff"/>
+<text x="72" y="28" font-size="17" font-weight="bold" fill="#222">E10: duração da ingestão na janela, em ms, no k6, mediana de 3</text>
+<rect x="72" y="40" width="12" height="12" fill="#4C78A8"/>
+<text x="90" y="50" font-size="13" fill="#333">WebSocket</text>
+<rect x="179" y="40" width="12" height="12" fill="#F58518"/>
+<text x="197" y="50" font-size="13" fill="#333">polling a cada 1 s</text>
+<rect x="351" y="40" width="12" height="12" fill="#54A24B"/>
+<text x="369" y="50" font-size="13" fill="#333">polling a cada 0,5 s</text>
+<rect x="537" y="40" width="12" height="12" fill="#B279A2"/>
+<text x="555" y="50" font-size="13" fill="#333">só a ingestão</text>
+<line x1="72" y1="324.0" x2="796" y2="324.0" stroke="#e3e3e3"/>
+<text x="64" y="328.0" font-size="12" fill="#555" text-anchor="end">0</text>
+<line x1="72" y1="259.0" x2="796" y2="259.0" stroke="#e3e3e3"/>
+<text x="64" y="263.0" font-size="12" fill="#555" text-anchor="end">5.000</text>
+<line x1="72" y1="194.0" x2="796" y2="194.0" stroke="#e3e3e3"/>
+<text x="64" y="198.0" font-size="12" fill="#555" text-anchor="end">10.000</text>
+<line x1="72" y1="129.0" x2="796" y2="129.0" stroke="#e3e3e3"/>
+<text x="64" y="133.0" font-size="12" fill="#555" text-anchor="end">15.000</text>
+<line x1="72" y1="64.0" x2="796" y2="64.0" stroke="#e3e3e3"/>
+<text x="64" y="68.0" font-size="12" fill="#555" text-anchor="end">20.000</text>
+<rect class="bar" x="126.3" y="324.0" width="59.3" height="0.01" fill="#4C78A8"/>
+<text x="156.0" y="318.0" font-size="12" fill="#222" text-anchor="middle">1</text>
+<rect class="bar" x="189.7" y="307.5" width="59.3" height="16.46" fill="#F58518"/>
+<text x="219.3" y="301.5" font-size="12" fill="#222" text-anchor="middle">1.267</text>
+<rect class="bar" x="253.0" y="307.5" width="59.3" height="16.50" fill="#54A24B"/>
+<text x="282.7" y="301.5" font-size="12" fill="#222" text-anchor="middle">1.269</text>
+<rect class="bar" x="316.4" y="324.0" width="59.3" height="0.02" fill="#B279A2"/>
+<text x="346.0" y="318.0" font-size="12" fill="#222" text-anchor="middle">1</text>
+<text x="253.0" y="346" font-size="13" fill="#333" text-anchor="middle">p95</text>
+<rect class="bar" x="488.3" y="324.0" width="59.3" height="0.03" fill="#4C78A8"/>
+<text x="518.0" y="318.0" font-size="12" fill="#222" text-anchor="middle">3</text>
+<rect class="bar" x="551.6" y="91.9" width="59.3" height="232.08" fill="#F58518"/>
+<text x="581.3" y="85.9" font-size="12" fill="#222" text-anchor="middle">17.852</text>
+<rect class="bar" x="615.0" y="166.2" width="59.3" height="157.85" fill="#54A24B"/>
+<text x="644.7" y="160.2" font-size="12" fill="#222" text-anchor="middle">12.142</text>
+<rect class="bar" x="678.4" y="324.0" width="59.3" height="0.03" fill="#B279A2"/>
+<text x="708.0" y="318.0" font-size="12" fill="#222" text-anchor="middle">2</text>
+<text x="615.0" y="346" font-size="13" fill="#333" text-anchor="middle">p99</text>
+<line x1="72" y1="324" x2="796" y2="324" stroke="#999"/>
+</svg>
